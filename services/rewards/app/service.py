@@ -2637,24 +2637,258 @@ class RewardsService:
                 (user_id,),
             )
             wallet_policy = self._wallet_policy(connection, user_id)
-            enabled = bool(policy["withdrawal_enabled"])
-            threshold = int(wallet_policy["withdrawal_threshold_micros"])
-            available = int(wallet["cash_wallet_micros"])
-            if not enabled:
-                reason = "提现功能尚未启用；当前仅展示已累计的现金钱包奖励。"
-            elif available < threshold:
-                reason = f"可提现余额未达到最低门槛 {self._money_label(threshold, wallet_policy)}。"
+            return self._withdrawal_payload(connection, user_id, policy, wallet, wallet_policy)
+
+    @staticmethod
+    def _qualification_item(key: str, label: str, current: int, target: int, unit: str) -> dict[str, Any]:
+        met = current >= target
+        return {
+            "key": key, "label": label, "current": current, "target": target,
+            "unit": unit, "met": met, "remaining": 0 if met else target - current,
+        }
+
+    def _withdrawal_counters(
+        self,
+        connection: psycopg.Connection[Any],
+        user_id: str,
+        policy: dict[str, Any],
+        account_linked: bool,
+    ) -> dict[str, int]:
+        """Collects every qualification counter from existing ledgers, never from client claims."""
+        user = self._one(connection, "SELECT created_at FROM users WHERE user_id = %s", (user_id,))
+        created_at = user["created_at"] if user else self._now()
+        age_hours = max(0, int((self._now() - created_at).total_seconds() // 3600))
+        valid_seconds = int(policy.get("valid_watch_seconds", 1) or 1)
+        watched = int(self._one(
+            connection,
+            """SELECT COUNT(DISTINCT episode_id) AS count FROM watch_events
+               WHERE user_id = %s AND watched_seconds >= %s""",
+            (user_id, valid_seconds),
+        )["count"])
+        rewarded = int(self._one(
+            connection,
+            """SELECT COUNT(*) AS count FROM rewarded_ad_events
+               WHERE user_id = %s AND result_code = 'ACCEPTED'""",
+            (user_id,),
+        )["count"])
+        checkin_days = int(self._one(
+            connection, "SELECT COUNT(*) AS count FROM checkins WHERE user_id = %s", (user_id,)
+        )["count"])
+        return {
+            "account_age_hours": age_hours,
+            "watched_episodes": watched,
+            "rewarded_ads": rewarded,
+            "checkin_days": checkin_days,
+            "payment_account": 1 if account_linked else 0,
+        }
+
+    def _qualification_items(self, counters: dict[str, int], tier: dict[str, Any] | None) -> list[dict[str, Any]]:
+        targets = tier or {}
+        require_account = bool(targets.get("require_payment_account", True))
+        return [
+            self._qualification_item("account_age", "账户年龄", int(counters["account_age_hours"]), int(targets.get("min_account_age_hours", 0)), "hours"),
+            self._qualification_item("watched_episodes", "有效观看集数", int(counters["watched_episodes"]), int(targets.get("min_watched_episodes", 0)), "episodes"),
+            self._qualification_item("rewarded_ads", "激励广告完成", int(counters["rewarded_ads"]), int(targets.get("min_rewarded_ads", 0)), "ads"),
+            self._qualification_item("checkin_days", "签到天数", int(counters["checkin_days"]), int(targets.get("min_checkin_days", 0)), "days"),
+            self._qualification_item("payment_account", "支付账户", int(counters["payment_account"]), 1 if require_account else 0, "account"),
+        ]
+
+    @staticmethod
+    def _withdrawal_timeline(status: str) -> list[dict[str, str]]:
+        stages = [("submitted", "已提交"), ("reviewing", "审核中"), ("paying", "打款中"), ("paid", "已到账")]
+        current_index = {"PENDING_REVIEW": 1, "PROCESSING": 2, "PAID": 3}.get(status, 0)
+        timeline: list[dict[str, str]] = []
+        for index, (key, label) in enumerate(stages):
+            if status == "REJECTED":
+                state = "DONE" if index == 0 else "PENDING"
+            elif index < current_index:
+                state = "DONE"
+            elif index == current_index:
+                state = "CURRENT"
             else:
-                reason = "已满足余额条件；仍需通过正式 KYC 与支付服务校验。"
+                state = "PENDING"
+            timeline.append({"key": key, "label": label, "state": state})
+        timeline.append({"key": "failed", "label": "失败", "state": "FAILED" if status == "REJECTED" else "PENDING"})
+        return timeline
+
+    def _withdrawal_request_payload(self, row: dict[str, Any], wallet_policy: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "request_id": str(row["request_id"]),
+            "tier_id": row["tier_id"] or "",
+            "amount": self._money(int(row["amount_micros"]), wallet_policy),
+            "status": row["status"],
+            "failure_reason": row["failure_reason"] or "",
+            "created_at": row["created_at"].isoformat(),
+            "status_updated_at": (row["status_updated_at"] or row["created_at"]).isoformat(),
+            "timeline": self._withdrawal_timeline(row["status"]),
+        }
+
+    def _withdrawal_tiers(self, connection: psycopg.Connection[Any], market_code: str) -> list[dict[str, Any]]:
+        return self._all(
+            connection,
+            """SELECT * FROM withdrawal_tiers
+               WHERE app_id = 'rocketdrama' AND market_code = %s AND enabled
+               ORDER BY sort_order ASC, amount_micros ASC""",
+            (market_code,),
+        )
+
+    def starter_quest_status(self, user_id: str) -> dict[str, Any]:
+        with self._transaction() as connection:
+            self._ensure_user(connection, user_id)
+            return self._starter_quest_payload(connection, user_id)
+
+    def _starter_quest_payload(self, connection: psycopg.Connection[Any], user_id: str) -> dict[str, Any]:
+        wallet_policy = self._wallet_policy(connection, user_id)
+        row = self._one(connection, "SELECT * FROM starter_quests WHERE user_id = %s", (user_id,))
+        if row is None:
             return {
-                "withdrawal_enabled": enabled,
-                "eligible": enabled and available >= threshold,
-                "reason": reason,
-                "cash_wallet": self._money(int(wallet["cash_wallet_micros"]), wallet_policy),
-                "available_balance": self._money(available, wallet_policy),
-                "threshold": self._money(threshold, wallet_policy),
-                "currency": self._currency_payload(wallet_policy),
+                "available": False, "state": "MISSING", "required_episodes": 3,
+                "progress_episodes": 0, "reward_gems": 0,
+                "reward_cash": self._money(0, wallet_policy), "claimable": False,
             }
+        watched = int(self._one(
+            connection,
+            "SELECT COUNT(DISTINCT episode_id) AS count FROM watch_events WHERE user_id = %s",
+            (user_id,),
+        )["count"])
+        required = int(row["required_episodes"])
+        return {
+            "available": row["state"] == "PENDING",
+            "state": row["state"],
+            "required_episodes": required,
+            "progress_episodes": min(watched, required),
+            "reward_gems": int(row["reward_gems"]),
+            "reward_cash": self._money(self._reward_units_to_micros(int(row["reward_gems"]), wallet_policy), wallet_policy),
+            "claimable": row["state"] == "PENDING" and watched >= required,
+        }
+
+    def claim_starter_quest(self, user_id: str) -> dict[str, Any]:
+        with self._transaction() as connection:
+            self._ensure_user(connection, user_id)
+            policy = self._policy(connection)
+            row = self._one(connection, "SELECT * FROM starter_quests WHERE user_id = %s FOR UPDATE", (user_id,))
+            if row is None or row["state"] != "PENDING":
+                raise ServiceError(2420, "新手任务已领取或不可用", 409)
+            watched = int(self._one(
+                connection,
+                "SELECT COUNT(DISTINCT episode_id) AS count FROM watch_events WHERE user_id = %s",
+                (user_id,),
+            )["count"])
+            if watched < int(row["required_episodes"]):
+                raise ServiceError(2421, "新手任务尚未完成", 409)
+            self._execute(
+                connection,
+                "UPDATE starter_quests SET state = 'CLAIMED', claimed_at = NOW() WHERE user_id = %s AND state = 'PENDING'",
+                (user_id,),
+            )
+            gems = int(row["reward_gems"])
+            self._credit_gems(connection, user_id, gems, policy, "STARTER_QUEST", "starter_quest", user_id)
+            return {
+                "result": {"action": "STARTER_QUEST", "gems_added": gems, "state": "CLAIMED"},
+                "snapshot": self._snapshot(connection, user_id),
+            }
+
+    def _withdrawal_payload(
+        self,
+        connection: psycopg.Connection[Any],
+        user_id: str,
+        policy: dict[str, Any],
+        user: dict[str, Any],
+        wallet_policy: dict[str, Any],
+    ) -> dict[str, Any]:
+        enabled = bool(policy["withdrawal_enabled"])
+        available = int(user["cash_wallet_micros"])
+        account = self._one(connection, "SELECT provider FROM withdrawal_accounts WHERE user_id = %s", (user_id,))
+        account_linked = account is not None
+        counters = self._withdrawal_counters(connection, user_id, policy, account_linked)
+        tiers = self._withdrawal_tiers(connection, wallet_policy["market_code"])
+        active = self._one(
+            connection,
+            """SELECT request_id, tier_id, amount_micros, status, failure_reason, created_at, status_updated_at
+               FROM withdrawal_requests
+               WHERE user_id = %s AND status IN ('PENDING_REVIEW', 'PROCESSING')
+               ORDER BY created_at DESC LIMIT 1""",
+            (user_id,),
+        )
+        history_rows = self._all(
+            connection,
+            """SELECT request_id, tier_id, amount_micros, status, failure_reason, created_at, status_updated_at
+               FROM withdrawal_requests WHERE user_id = %s ORDER BY created_at DESC LIMIT 10""",
+            (user_id,),
+        )
+        paid_tiers = {row["tier_id"] for row in history_rows if row["status"] == "PAID" and row["tier_id"]}
+        active_tier = active["tier_id"] if active else None
+        tier_payloads: list[dict[str, Any]] = []
+        for tier in tiers:
+            items = self._qualification_items(counters, tier)
+            missing = [item for item in items if not item["met"]]
+            amount = int(tier["amount_micros"])
+            reached = available >= amount
+            if not reached:
+                missing = [{
+                    "key": "balance", "label": "钱包余额", "current": available, "target": amount,
+                    "unit": "money", "met": False, "remaining": amount - available,
+                    "remaining_money": self._money(amount - available, wallet_policy),
+                }] + missing
+            qualification_met = not any(item["key"] != "balance" for item in missing)
+            if active_tier == tier["tier_id"]:
+                status = active["status"]
+            elif tier["tier_id"] in paid_tiers:
+                status = "PAID"
+            elif enabled and reached and qualification_met:
+                status = "AVAILABLE"
+            else:
+                status = "LOCKED"
+            tier_payloads.append({
+                "tier_id": tier["tier_id"],
+                "amount": self._money(amount, wallet_policy),
+                "amount_usd_reference": self._usd_reference_money(amount, wallet_policy),
+                "sort_order": int(tier["sort_order"]),
+                "enabled": bool(tier["enabled"]),
+                "reached_balance": reached,
+                "qualification_met": qualification_met,
+                "eligible": enabled and reached and qualification_met and status == "AVAILABLE",
+                "status": status,
+                "missing": missing,
+                "qualification": items,
+            })
+        first_tier = tiers[0] if tiers else None
+        first_items = self._qualification_items(counters, first_tier) if first_tier else []
+        threshold = int(first_tier["amount_micros"]) if first_tier else int(wallet_policy["withdrawal_threshold_micros"])
+        if not enabled:
+            reason = "提现功能尚未启用；你的现金奖励会直接累计在钱包中。"
+        elif first_tier is None:
+            reason = "尚未配置提现档位，请稍后再试。"
+        elif available < threshold:
+            reason = f"钱包余额未达到首提门槛 {self._money_label(threshold, wallet_policy)}，还差 {self._money_label(threshold - available, wallet_policy)}。"
+        else:
+            unmet = [item for item in first_items if not item["met"]]
+            if unmet:
+                reason = "还差 " + "、".join(f"{item['label']} {item['remaining']}" for item in unmet) + " 才能申请首提。"
+            else:
+                reason = "已满足首提条件，预计 3–7 个工作日到账。"
+        return {
+            "enabled": enabled,
+            "withdrawal_enabled": enabled,
+            "eligible": any(item["eligible"] for item in tier_payloads),
+            "reason": reason,
+            "threshold": self._money(threshold, wallet_policy),
+            "threshold_usd_reference": self._usd_reference_money(threshold, wallet_policy),
+            "currency": self._currency_payload(wallet_policy),
+            "account_linked": account_linked,
+            "account_provider": account["provider"] if account else "",
+            "cash_wallet": self._money(available, wallet_policy),
+            "available_balance": self._money(available, wallet_policy),
+            "qualification": {
+                "items": first_items,
+                "all_met": all(item["met"] for item in first_items),
+                "missing_count": sum(1 for item in first_items if not item["met"]),
+                "counters": counters,
+            },
+            "tiers": tier_payloads,
+            "active_request": self._withdrawal_request_payload(active, wallet_policy) if active else None,
+            "history": [self._withdrawal_request_payload(row, wallet_policy) for row in history_rows],
+        }
 
     def save_withdrawal_account(self, *, user_id: str, provider: str, account_identifier: str) -> dict[str, Any]:
         normalized_provider = provider.strip().upper()
@@ -2673,7 +2907,7 @@ class RewardsService:
             """, (user_id, normalized_provider, identifier))
             return {"provider": normalized_provider, "account_identifier": identifier, "linked": True}
 
-    def create_withdrawal_request(self, *, user_id: str, threshold: str, client_request_id: str | None = None) -> dict[str, Any]:
+    def create_withdrawal_request(self, *, user_id: str, threshold: str, client_request_id: str | None = None, tier_id: str | None = None) -> dict[str, Any]:
         with self._transaction() as connection:
             self._ensure_user(connection, user_id)
             policy = self._policy(connection)
@@ -2709,12 +2943,29 @@ class RewardsService:
             if requested_amount != requested_amount.quantize(smallest_unit, rounding=ROUND_DOWN):
                 raise ServiceError(2413, "提现金额的小数位不符合当前地区币种规则", 422)
             amount_micros = int((requested_amount * Decimal(1_000_000)).quantize(Decimal("1"), rounding=ROUND_DOWN))
-            minimum = int(wallet_policy["withdrawal_threshold_micros"])
+            # The amount must equal a server-issued tier; a bare balance check would let the
+            # client invent a ladder and would make tier_id impossible to audit later.
+            tiers = self._withdrawal_tiers(connection, wallet_policy["market_code"])
+            tier = next((item for item in tiers if item["tier_id"] == tier_id), None) if tier_id else None
+            if tier is None and tier_id:
+                raise ServiceError(2416, "提现档位不存在或已停用", 409)
+            if tier is None:
+                tier = next((item for item in tiers if int(item["amount_micros"]) == amount_micros), None)
+            if tier is None:
+                raise ServiceError(2415, "提现金额必须等于当前市场的可用提现档位", 409)
+            if amount_micros != int(tier["amount_micros"]):
+                raise ServiceError(2415, "提现金额与所选档位不一致", 409)
+            counters = self._withdrawal_counters(connection, user_id, policy, True)
+            qualification = self._qualification_items(counters, tier)
+            unmet = [item for item in qualification if not item["met"]]
+            if unmet:
+                detail = "、".join(f"{item['label']}还差 {item['remaining']}" for item in unmet)
+                raise ServiceError(2417, f"尚未满足该档位提现资格：{detail}", 409)
             balance = int(user["cash_wallet_micros"])
             if not bool(policy["withdrawal_enabled"]):
                 raise ServiceError(2414, "提现功能当前未启用", 409)
-            if amount_micros < minimum or balance < amount_micros:
-                raise ServiceError(2415, "余额未达到该提现目标", 409)
+            if balance < amount_micros:
+                raise ServiceError(2415, "余额未达到该提现档位", 409)
             # The row lock and in-transaction debit make the same balance unavailable to a
             # later pending request. Rejection/cancellation must restore this reservation.
             self._execute(
@@ -2722,19 +2973,23 @@ class RewardsService:
                 "UPDATE users SET cash_wallet_micros = cash_wallet_micros - %s, updated_at = NOW() WHERE user_id = %s",
                 (amount_micros, user_id),
             )
+            snapshot = json.dumps(
+                {"tier_id": tier["tier_id"], "counters": counters, "items": qualification},
+                ensure_ascii=False,
+            )
             row = self._one(connection, """
                 INSERT INTO withdrawal_requests (
                     user_id, provider, amount_micros, client_request_id, currency_code,
-                    currency_fraction_digits, market_code, reserved_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
+                    currency_fraction_digits, market_code, tier_id, qualification_snapshot, reserved_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, NOW())
                 RETURNING request_id, status, created_at
             """, (
                 user_id, account["provider"], amount_micros, request_key, wallet_policy["currency_code"],
-                fraction_digits, wallet_policy["market_code"],
+                fraction_digits, wallet_policy["market_code"], tier["tier_id"], snapshot,
             ))
             return {"idempotent": False, "request_id": str(row["request_id"]), "provider": account["provider"],
                     "amount": self._money(amount_micros, wallet_policy), "status": row["status"],
-                    "created_at": row["created_at"].isoformat()}
+                    "tier_id": tier["tier_id"], "created_at": row["created_at"].isoformat()}
 
     def _rewarded_action(
         self,
@@ -3568,6 +3823,7 @@ class RewardsService:
                 "cash": self._money(self._reward_units_to_micros(int(welcome["gems"]) if welcome else 0, wallet_policy), wallet_policy),
                 "cash_usd_reference": self._usd_reference_money(self._reward_units_to_micros(int(welcome["gems"]) if welcome else 0, wallet_policy), wallet_policy),
             },
+            "starter_quest": self._starter_quest_payload(connection, user_id),
             "review": {
                 "available": False,
                 "claimed": False,
@@ -3746,32 +4002,9 @@ class RewardsService:
     def withdrawal_preflight_inline(
         self, connection: psycopg.Connection[Any], user_id: str, policy: dict[str, Any], user: dict[str, Any], wallet_policy: dict[str, Any]
     ) -> dict[str, Any]:
-        enabled = bool(policy["withdrawal_enabled"])
-        threshold = int(wallet_policy["withdrawal_threshold_micros"])
-        available = int(user["cash_wallet_micros"])
-        # The app only needs to know that an account is linked and which channel to label.
-        # Never place the account identifier itself in a routine bootstrap response.
-        account = self._one(
-            connection,
-            "SELECT provider FROM withdrawal_accounts WHERE user_id = %s",
-            (user_id,),
-        )
-        if not enabled:
-            reason = "提现功能尚未启用；你的现金奖励会直接累计在钱包中。"
-        elif available < threshold:
-            reason = f"钱包余额未达到最低门槛 {self._money_label(threshold, wallet_policy)}，还差 {self._money_label(threshold - available, wallet_policy)}。"
-        else:
-            reason = "已满足余额条件；仍需通过正式 KYC 与支付服务校验。"
-        return {
-            "enabled": enabled,
-            "eligible": enabled and available >= threshold,
-            "reason": reason,
-            "threshold": self._money(threshold, wallet_policy),
-            "threshold_usd_reference": self._usd_reference_money(threshold, wallet_policy),
-            "currency": self._currency_payload(wallet_policy),
-            "account_linked": account is not None,
-            "account_provider": account["provider"] if account else "",
-        }
+        # The wallet bootstrap and the explicit preflight endpoint must never disagree:
+        # both now derive tiers, qualification and the active request from one payload.
+        return self._withdrawal_payload(connection, user_id, policy, user, wallet_policy)
 
     def _credit_gems(
         self,
@@ -3975,6 +4208,11 @@ class RewardsService:
             ON CONFLICT (user_id) DO NOTHING
             """,
             (user_id, wallet_policy["welcome_bonus_gems"]),
+        )
+        self._execute(
+            connection,
+            "INSERT INTO starter_quests (user_id) VALUES (%s) ON CONFLICT (user_id) DO NOTHING",
+            (user_id,),
         )
         self._daily_counter(connection, user_id, self._business_date())
 

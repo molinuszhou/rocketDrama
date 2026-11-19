@@ -573,7 +573,8 @@ def run() -> None:
     assert br_initial["wallet"]["currency"]["code"] == "BRL"
     assert br_initial["wallet"]["currency"]["symbol"] == "R$"
     assert br_initial["wallet"]["exchange_value_per_10000_gems"] == "5.00"
-    assert br_initial["withdrawal"]["threshold"] == "1500.00"
+    # v2.0.0 P0：首提档位按市场换算为 US$50，BR 为 R$250.00。
+    assert br_initial["withdrawal"]["threshold"] == "250.00"
     br_welcome, _ = rewarded(service, br_user, "rv_welcome_bonus")
     assert br_welcome["result"]["cash_added"] == br_initial["welcome"]["cash"]
     assert float(br_welcome["result"]["cash_added_usd_reference"]) > 0
@@ -583,7 +584,8 @@ def run() -> None:
     assert id_initial["wallet"]["currency"]["code"] == "IDR"
     assert id_initial["wallet"]["currency"]["fraction_digits"] == 0
     assert id_initial["wallet"]["exchange_value_per_10000_gems"] == "20000"
-    assert id_initial["withdrawal"]["threshold"] == "6000000"
+    # ID 首提档位为 Rp1,000,000（US$50 等值）。
+    assert id_initial["withdrawal"]["threshold"] == "1000000"
     id_welcome, _ = rewarded(service, id_user, "rv_welcome_bonus")
     assert id_welcome["result"]["cash_added"] == id_initial["welcome"]["cash"]
     assert float(id_welcome["result"]["cash_added_usd_reference"]) > 0

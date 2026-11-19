@@ -274,7 +274,63 @@ class RewardsApiClient(
         val thresholdUsdReference: String = "0.00",
         val accountLinked: Boolean = false,
         val accountProvider: String = "",
+        val tiers: List<WithdrawalTier> = emptyList(),
+        val qualification: List<WithdrawalQualificationItem> = emptyList(),
+        val activeRequest: WithdrawalRequestState? = null,
+        val history: List<WithdrawalRequestState> = emptyList(),
     )
+
+    /** One server-issued cash-out tier; the client never derives amounts from a multiplier. */
+    data class WithdrawalTier(
+        val tierId: String,
+        val amount: String,
+        val amountUsdReference: String = "0.00",
+        val sortOrder: Int = 0,
+        val eligible: Boolean = false,
+        val status: String = "LOCKED",
+        val reachedBalance: Boolean = false,
+        val qualificationMet: Boolean = false,
+        val missing: List<WithdrawalQualificationItem> = emptyList(),
+        val qualification: List<WithdrawalQualificationItem> = emptyList(),
+    )
+
+    data class WithdrawalQualificationItem(
+        val key: String,
+        val label: String,
+        val current: Int = 0,
+        val target: Int = 0,
+        val unit: String = "",
+        val met: Boolean = false,
+        val remaining: Int = 0,
+        val remainingMoney: String = "",
+    )
+
+    data class WithdrawalTimelineStep(
+        val key: String,
+        val label: String,
+        val state: String = "PENDING",
+    )
+
+    data class WithdrawalRequestState(
+        val requestId: String,
+        val tierId: String = "",
+        val amount: String = "0.00",
+        val status: String = "",
+        val failureReason: String = "",
+        val createdAt: String = "",
+        val timeline: List<WithdrawalTimelineStep> = emptyList(),
+    )
+
+    data class StarterQuest(
+        val available: Boolean = false,
+        val state: String = "MISSING",
+        val requiredEpisodes: Int = 3,
+        val progressEpisodes: Int = 0,
+        val rewardGems: Long = 0L,
+        val rewardCash: String = "0.00",
+        val claimable: Boolean = false,
+    )
+
     data class WithdrawalAccount(val provider: String, val accountIdentifier: String, val linked: Boolean)
 
     data class Achievement(val code: String, val gems: Long, val entitlement: String, val cash: String = "0.00")
@@ -314,6 +370,7 @@ class RewardsApiClient(
         val lifecycleDay: Int,
         val geoTier: String,
         val ledger: List<LedgerEntry> = emptyList(),
+        val starterQuest: StarterQuest = StarterQuest(),
     ) {
         val rewardsEnabled: Boolean get() = true
         val ruleVersion: String get() = "postgresql-v8"
@@ -411,10 +468,24 @@ class RewardsApiClient(
         onFailure,
     )
 
-    fun requestWithdrawal(userId: String, threshold: String, onSuccess: (JSONObject) -> Unit, onFailure: (String) -> Unit) = post(
+    fun requestWithdrawal(userId: String, threshold: String, tierId: String? = null, onSuccess: (JSONObject) -> Unit, onFailure: (String) -> Unit) = post(
         "/v2/withdrawals/request",
         JSONObject().put("user_id", userId).put("threshold", threshold)
-            .put("client_request_id", "withdrawal-${UUID.randomUUID()}"), onSuccess, onFailure,
+            .put("client_request_id", "withdrawal-${UUID.randomUUID()}")
+            .apply { if (!tierId.isNullOrBlank()) put("tier_id", tierId) }, onSuccess, onFailure,
+    )
+
+    fun claimStarterQuest(userId: String, onSuccess: (RewardAction) -> Unit, onFailure: (String) -> Unit) = post(
+        "/v2/starter-quest/claim",
+        JSONObject().put("user_id", userId),
+        { data ->
+            val result = data.optJSONObject("result") ?: JSONObject()
+            onSuccess(RewardAction(
+                data.optBoolean("idempotent"), result.optString("action"), result.optLong("gems_added"),
+                parseSnapshot(data.getJSONObject("snapshot")), result.optString("cash_added", "0.00"),
+                result.optString("cash_added_usd_reference", "0.00"),
+            ))
+        }, onFailure,
     )
 
     fun recordWatchEvent(
@@ -999,10 +1070,86 @@ class RewardsApiClient(
                 withdrawal.optString("threshold_usd_reference", withdrawal.optString("threshold", "0.00")),
                 withdrawal.optBoolean("account_linked", false),
                 withdrawal.optString("account_provider", ""),
+                tiers = parseWithdrawalTiers(withdrawal.optJSONArray("tiers")),
+                qualification = parseQualification(withdrawal.optJSONObject("qualification")?.optJSONArray("items")),
+                activeRequest = withdrawal.optJSONObject("active_request")?.let(::parseWithdrawalRequest),
+                history = parseWithdrawalRequests(withdrawal.optJSONArray("history")),
             ),
             achievements = achievements, crownProgress = crowns, rvCountToday = today.optInt("rv_count"), rvDailyLimit = today.optInt("rv_daily_limit", 20), lifecycleDay = user.optInt("lifecycle_day"), geoTier = user.optString("geo_tier", "t3"), ledger = ledger,
+            starterQuest = parseStarterQuest(root.optJSONObject("starter_quest")),
         )
     }
+
+    private fun parseQualification(array: JSONArray?): List<WithdrawalQualificationItem> = buildList {
+        for (index in 0 until (array?.length() ?: 0)) {
+            val item = array?.optJSONObject(index) ?: continue
+            add(WithdrawalQualificationItem(
+                key = item.optString("key"),
+                label = item.optString("label"),
+                current = item.optInt("current"),
+                target = item.optInt("target"),
+                unit = item.optString("unit"),
+                met = item.optBoolean("met"),
+                remaining = item.optInt("remaining"),
+                remainingMoney = item.optString("remaining_money", ""),
+            ))
+        }
+    }
+
+    private fun parseWithdrawalTiers(array: JSONArray?): List<WithdrawalTier> = buildList {
+        for (index in 0 until (array?.length() ?: 0)) {
+            val item = array?.optJSONObject(index) ?: continue
+            add(WithdrawalTier(
+                tierId = item.optString("tier_id"),
+                amount = item.optString("amount", "0.00"),
+                amountUsdReference = item.optString("amount_usd_reference", "0.00"),
+                sortOrder = item.optInt("sort_order"),
+                eligible = item.optBoolean("eligible"),
+                status = item.optString("status", "LOCKED"),
+                reachedBalance = item.optBoolean("reached_balance"),
+                qualificationMet = item.optBoolean("qualification_met"),
+                missing = parseQualification(item.optJSONArray("missing")),
+                qualification = parseQualification(item.optJSONArray("qualification")),
+            ))
+        }
+    }
+
+    private fun parseWithdrawalRequests(array: JSONArray?): List<WithdrawalRequestState> = buildList {
+        for (index in 0 until (array?.length() ?: 0)) {
+            val item = array?.optJSONObject(index) ?: continue
+            add(parseWithdrawalRequest(item))
+        }
+    }
+
+    private fun parseWithdrawalRequest(item: JSONObject): WithdrawalRequestState = WithdrawalRequestState(
+        requestId = item.optString("request_id"),
+        tierId = item.optString("tier_id", ""),
+        amount = item.optString("amount", "0.00"),
+        status = item.optString("status", ""),
+        failureReason = item.optString("failure_reason", ""),
+        createdAt = item.optString("created_at", ""),
+        timeline = buildList {
+            val steps = item.optJSONArray("timeline")
+            for (index in 0 until (steps?.length() ?: 0)) {
+                val step = steps?.optJSONObject(index) ?: continue
+                add(WithdrawalTimelineStep(
+                    key = step.optString("key"),
+                    label = step.optString("label"),
+                    state = step.optString("state", "PENDING"),
+                ))
+            }
+        },
+    )
+
+    private fun parseStarterQuest(quest: JSONObject?): StarterQuest = StarterQuest(
+        available = quest?.optBoolean("available") ?: false,
+        state = quest?.optString("state", "MISSING") ?: "MISSING",
+        requiredEpisodes = quest?.optInt("required_episodes", 3) ?: 3,
+        progressEpisodes = quest?.optInt("progress_episodes", 0) ?: 0,
+        rewardGems = quest?.optLong("reward_gems", 0L) ?: 0L,
+        rewardCash = quest?.optString("reward_cash", "0.00") ?: "0.00",
+        claimable = quest?.optBoolean("claimable") ?: false,
+    )
 
     private fun parseStringSet(array: JSONArray?): Set<String> = buildSet {
         for (index in 0 until (array?.length() ?: 0)) {

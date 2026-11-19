@@ -82,6 +82,9 @@ internal fun DramaAppActivity.createTasksPage(): View {
             if (snapshot.welcome.available) {
                 content.addView(createRocketRewardsWelcomeCard(snapshot), matchParams(bottom = 12))
             }
+            if (snapshot.starterQuest.available) {
+                content.addView(createRocketRewardsStarterQuestCard(snapshot), matchParams(bottom = 12))
+            }
             content.addView(createRocketRewardsTaskPair(snapshot), matchParams(bottom = 12))
         } else {
             // Keep the complete milestone ladder reachable without crowding the daily overview.

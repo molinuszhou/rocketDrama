@@ -45,6 +45,7 @@ from app.schemas import (
     RewardPolicyUpdateRequest,
     RewardedSkippedRequest,
     ReportingDeliveryEventRequest,
+    StarterQuestRequest,
     TenRoundClaimRequest,
     UserBehaviorEventRequest,
     WelcomeBonusRequest,
@@ -730,3 +731,13 @@ def save_withdrawal_account(payload: WithdrawalAccountRequest) -> dict:
 @app.post("/v2/withdrawals/request", response_model=ApiEnvelope)
 def create_withdrawal_request(payload: WithdrawalRequest) -> dict:
     return {"code": 0, "data": service.create_withdrawal_request(**payload.model_dump())}
+
+
+@app.post("/v2/starter-quest/status", response_model=ApiEnvelope)
+def starter_quest_status(payload: StarterQuestRequest) -> dict:
+    return {"code": 0, "data": service.starter_quest_status(payload.user_id)}
+
+
+@app.post("/v2/starter-quest/claim", response_model=ApiEnvelope)
+def claim_starter_quest(payload: StarterQuestRequest) -> dict:
+    return {"code": 0, "data": service.claim_starter_quest(payload.user_id)}

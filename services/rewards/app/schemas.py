@@ -319,6 +319,11 @@ class WithdrawalRequest(BaseModel):
     user_id: str = Field(min_length=1, max_length=128)
     threshold: str = Field(min_length=1, max_length=32)
     client_request_id: str | None = Field(default=None, min_length=8, max_length=160)
+    tier_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class StarterQuestRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=128)
 
 
 class ApiEnvelope(BaseModel):

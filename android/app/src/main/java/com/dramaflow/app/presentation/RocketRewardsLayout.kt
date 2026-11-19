@@ -228,6 +228,52 @@ internal fun DramaAppActivity.createRocketRewardsWelcomeCard(snapshot: RewardsAp
     }, matchParams())
 }
 
+/** One-time Starter Quest; progress and the US$5 reward stay server-authoritative. */
+internal fun DramaAppActivity.createRocketRewardsStarterQuestCard(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(16), dp(16), dp(16), dp(16))
+    background = rocketRewardCardDrawable(18)
+    addView(createRocketRewardsCardHeader(t("starter_quest_title"), R.drawable.ic_rocket_gift), matchParams())
+    addView(TextView(this@createRocketRewardsStarterQuestCard).apply {
+        text = t(
+            "starter_quest_desc",
+            snapshot.starterQuest.requiredEpisodes,
+            formatCurrencyAmount(snapshot.wallet, snapshot.starterQuest.rewardCash, null, includeUsdReference = false),
+        )
+        textSize = 13f
+        setTextColor(COLOR_REWARD_MUTED)
+        setPadding(0, dp(8), 0, dp(6))
+    }, matchParams())
+    addView(TextView(this@createRocketRewardsStarterQuestCard).apply {
+        text = "${snapshot.starterQuest.progressEpisodes}/${snapshot.starterQuest.requiredEpisodes}"
+        textSize = 20f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_INK)
+    }, matchParams())
+    addView(createRocketRewardsAction(
+        if (snapshot.starterQuest.claimable) t("claim_short") else t("keep_watching"),
+    ) {
+        if (!snapshot.starterQuest.claimable) {
+            recordUiAction("STARTER_QUEST_GO_WATCH_CLICKED")
+            activeTab = DramaAppActivity.MainTab.HOME
+            renderActiveTab()
+            return@createRocketRewardsAction
+        }
+        claimStarterQuestReward()
+    }, matchParams(top = 10))
+}
+
+internal fun DramaAppActivity.claimStarterQuestReward() {
+    recordUiAction("STARTER_QUEST_CLAIM_CLICKED")
+    rewardsApi.claimStarterQuest(anonymousInstallationId(), onSuccess = { action ->
+        runOnUiThread {
+            applyRewardsSnapshot(action.snapshot)
+            renderActiveTab()
+            toast(t("starter_quest_claimed"))
+        }
+    }, onFailure = { message -> runOnUiThread { toast(message) } })
+}
+
 /** The same calendar geometry is used by the daily card and other light reward surfaces. */
 internal fun DramaAppActivity.createRocketRewardsCheckinStrip(snapshot: RewardsApiClient.Snapshot?): View =
     createRocketLightCheckinStrip(snapshot)
