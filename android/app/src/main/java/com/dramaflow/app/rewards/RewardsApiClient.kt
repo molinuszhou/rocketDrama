@@ -1076,7 +1076,7 @@ class RewardsApiClient(
                 history = parseWithdrawalRequests(withdrawal.optJSONArray("history")),
             ),
             achievements = achievements, crownProgress = crowns, rvCountToday = today.optInt("rv_count"), rvDailyLimit = today.optInt("rv_daily_limit", 20), lifecycleDay = user.optInt("lifecycle_day"), geoTier = user.optString("geo_tier", "t3"), ledger = ledger,
-            starterQuest = parseStarterQuest(root.optJSONObject("starter_quest")),
+            starterQuest = parseStarterQuest(json.optJSONObject("starter_quest")),
         )
     }
 

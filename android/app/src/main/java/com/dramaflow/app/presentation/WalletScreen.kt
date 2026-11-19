@@ -1,4 +1,4 @@
-﻿package com.dramaflow.app.presentation
+package com.dramaflow.app.presentation
 
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
@@ -124,6 +124,10 @@ internal fun DramaAppActivity.returnFromWithdrawalPage() {
     showPlayer(returnState.drama, returnState.episodeIndex, returnState.positionSeconds)
 }
 
+internal fun DramaAppActivity.isWithdrawalAccountLinked(): Boolean =
+    rewardsSnapshot?.withdrawal?.accountLinked
+        ?: getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean("withdrawal_account_linked", false)
+
 internal fun DramaAppActivity.createWithdrawalPage(wallet: RewardsApiClient.Wallet): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(56), dp(18), dp(34))
@@ -218,7 +222,7 @@ internal fun DramaAppActivity.createWithdrawalPage(wallet: RewardsApiClient.Wall
         }, matchParams(bottom = 14))
     }
 
-private fun DramaAppActivity.showWithdrawalAccountDialog(linkButton: TextView) {
+internal fun DramaAppActivity.showWithdrawalAccountDialog(linkButton: TextView) {
     val providers = listOf(
         Triple("PAYPAL", R.drawable.ic_withdraw_paypal, 0xFF2276D2.toInt()),
         Triple("STRIPE", R.drawable.ic_withdraw_stripe, 0xFF6755D6.toInt()),
