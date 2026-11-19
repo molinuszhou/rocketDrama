@@ -2655,25 +2655,25 @@ class RewardsService:
         account_linked: bool,
     ) -> dict[str, int]:
         """Collects every qualification counter from existing ledgers, never from client claims."""
-        user = self._one(connection, "SELECT created_at FROM users WHERE user_id = %s", (user_id,))
-        created_at = user["created_at"] if user else self._now()
-        age_hours = max(0, int((self._now() - created_at).total_seconds() // 3600))
         valid_seconds = int(policy.get("valid_watch_seconds", 1) or 1)
-        watched = int(self._one(
+        # One round-trip keeps the wallet snapshot cheap: it is rebuilt after every
+        # rewarded action, so four separate counter queries would multiply load.
+        row = self._one(
             connection,
-            """SELECT COUNT(DISTINCT episode_id) AS count FROM watch_events
-               WHERE user_id = %s AND watched_seconds >= %s""",
-            (user_id, valid_seconds),
-        )["count"])
-        rewarded = int(self._one(
-            connection,
-            """SELECT COUNT(*) AS count FROM rewarded_ad_events
-               WHERE user_id = %s AND result_code = 'ACCEPTED'""",
-            (user_id,),
-        )["count"])
-        checkin_days = int(self._one(
-            connection, "SELECT COUNT(*) AS count FROM checkins WHERE user_id = %s", (user_id,)
-        )["count"])
+            """SELECT
+                   (SELECT created_at FROM users WHERE user_id = %s) AS created_at,
+                   (SELECT COUNT(DISTINCT episode_id) FROM watch_events
+                    WHERE user_id = %s AND watched_seconds >= %s) AS watched,
+                   (SELECT COUNT(*) FROM rewarded_ad_events
+                    WHERE user_id = %s AND result_code = 'ACCEPTED') AS rewarded,
+                   (SELECT COUNT(*) FROM checkins WHERE user_id = %s) AS checkins""",
+            (user_id, user_id, valid_seconds, user_id, user_id),
+        ) or {}
+        created_at = row.get("created_at") or self._now()
+        age_hours = max(0, int((self._now() - created_at).total_seconds() // 3600))
+        watched = int(row.get("watched") or 0)
+        rewarded = int(row.get("rewarded") or 0)
+        checkin_days = int(row.get("checkins") or 0)
         return {
             "account_age_hours": age_hours,
             "watched_episodes": watched,
