@@ -93,7 +93,10 @@ class DramaAppActivity : FragmentActivity() {
     internal var discoverPreviewPresented = false
     internal var playerReturnTab: MainTab = MainTab.HOME
     internal var selectedCatalogGenre: String? = null
-    internal var activeTab: MainTab = MainTab.HOME
+    internal var activeTab: MainTab = MainTab.DISCOVER
+    /** Live system-bar insets; Android 15+ ignores the legacy decor-fits flag. */
+    internal var systemBarsTopInset = 0
+    internal var systemBarsBottomInset = 0
     internal var withdrawalPageShown = false
     /** In-memory return target when the wallet was opened from an active playback surface. */
     internal var walletPlayerReturnState: WalletPlayerReturnState? = null
@@ -418,6 +421,18 @@ class DramaAppActivity : FragmentActivity() {
         }
         root = FrameLayout(this).apply { background = pageCanvasDrawable() }
         setContentView(root)
+        // Android 15+ enforces edge-to-edge for targetSdk 35+, so setDecorFitsSystemWindows(true)
+        // no longer keeps pages below the status bar. Inset the shared root once instead of
+        // letting every fixed-height header guess its own offset.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            systemBarsTopInset = bars.top
+            systemBarsBottomInset = bars.bottom
+            if (Build.VERSION.SDK_INT >= 35) {
+                view.setPadding(0, bars.top, 0, bars.bottom)
+            }
+            insets
+        }
         configureCatalogWindow()
         navigationBackCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -806,8 +821,9 @@ class DramaAppActivity : FragmentActivity() {
     )
 
     internal enum class MainTab(val languageKey: String, val iconRes: Int) {
-        HOME("home", R.drawable.ic_nav_home),
+        // DISCOVER is the user-facing 首页 (provider feed preview); HOME is the 剧场 grid.
         DISCOVER("discover", R.drawable.ic_nav_discover),
+        HOME("home", R.drawable.ic_nav_home),
         TASKS("rewards", R.drawable.ic_nav_rewards),
         PROFILE("profile", R.drawable.ic_nav_profile),
     }
@@ -851,7 +867,8 @@ class DramaAppActivity : FragmentActivity() {
         root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
         // Explicit entry points on Home / Rewards replace the floating jar, so it
         // cannot obscure poster actions, two-column task cards, or bottom tabs.
-        if (activeTab != MainTab.HOME && activeTab != MainTab.TASKS) {
+        // Only the profile keeps the floating jar; the 首页 feed and 剧场 grid own their entries.
+        if (activeTab == MainTab.PROFILE) {
             root.addView(createFloatingRewardWheel(), FrameLayout.LayoutParams(dp(130), dp(112), Gravity.END or Gravity.BOTTOM).apply {
                 marginEnd = 0
                 bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 12)
@@ -960,6 +977,9 @@ class DramaAppActivity : FragmentActivity() {
         val systemBarColor = if (lightSurface) COLOR_REWARD_PAGE else COLOR_BACKGROUND
         window.statusBarColor = systemBarColor
         window.navigationBarColor = systemBarColor
+        // Edge-to-edge draws the window background behind the status bar; keep that
+        // strip identical to the page that owns it (white rewards, charcoal elsewhere).
+        root.setBackgroundColor(systemBarColor)
         WindowInsetsControllerCompat(window, root).apply {
             isAppearanceLightStatusBars = lightSurface
             isAppearanceLightNavigationBars = lightSurface

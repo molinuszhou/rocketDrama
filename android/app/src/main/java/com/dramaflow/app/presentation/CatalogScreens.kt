@@ -71,29 +71,12 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.random.Random
 
+/** 剧场: one vertically scrolling two-column catalogue; no carousel or recommendation shelves. */
 internal fun DramaAppActivity.createHomePage(): View = scrollPage { content ->
     val filtered = filteredCatalogItems()
-    val recommended = recommendedCatalogItems()
-    val primaryItems = if (selectedCatalogGenre == null) recommended else filtered
     if (catalogItems.isEmpty()) {
         content.addView(createCatalogLoadingSkeleton(), matchParams(bottom = 18))
         return@scrollPage
-    }
-    val featured = primaryItems.firstOrNull()
-    if (primaryItems.isNotEmpty()) {
-        content.addView(createRocketHomeCarousel(primaryItems.take(4)), matchParams(bottom = 18))
-    }
-    recentWatchedDramas().firstOrNull()?.let { recent ->
-        content.addView(createSectionHeader(t("continue_watching"), ""), matchParams(bottom = 10))
-        content.addView(createHistoryRow(recent), matchParams(bottom = 20))
-    }
-    val shelf = primaryItems.filter { it.id != featured?.id }.take(SHELF_ITEM_LIMIT)
-    if (shelf.isNotEmpty()) {
-        content.addView(createSectionHeader(
-            t("recommended_for_you"),
-            "",
-        ), matchParams(bottom = 10))
-        content.addView(createHorizontalDramaShelf(shelf), matchParams(bottom = 20))
     }
     content.addView(createSectionHeader(t("all_dramas"), t("discover_subtitle")), matchParams(bottom = 10))
     addDramaGrid(content, filtered)

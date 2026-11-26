@@ -142,7 +142,10 @@ internal fun DramaAppActivity.createPersistentAssetHeader(): View {
     shell.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(108), Gravity.TOP).apply { topMargin = dp(8) })
     // Catalog already fits system windows. Do not count the status inset twice.
     ViewCompat.setOnApplyWindowInsetsListener(shell) { _, insets ->
-        val top = maxOf(dp(8), insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top)
+        // The shared root already pads by the status-bar inset on Android 15+, so this
+        // header only adds the notch offset on older releases.
+        val top = if (android.os.Build.VERSION.SDK_INT >= 35) dp(8)
+        else maxOf(dp(8), insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top)
         (column.layoutParams as FrameLayout.LayoutParams).let { params ->
             if (params.topMargin != top) { params.topMargin = top; column.layoutParams = params }
         }

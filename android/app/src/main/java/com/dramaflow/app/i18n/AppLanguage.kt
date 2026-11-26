@@ -70,8 +70,9 @@ object AppLanguage {
         "reward_tasks_title" to all("Watch tasks", "Tarefas de assistir", "Tareas de visualización", "Tâches de visionnage", "Tugas menonton", "追剧任务", "追劇任務"),
         "reward_accelerate_title" to all("Reward boost", "Aceleração de recompensas", "Aceleración de recompensas", "Boost de récompenses", "Percepatan hadiah", "奖励加速", "獎勵加速"),
         "home_for_you" to all("For you", "Para você", "Para ti", "Pour vous", "Untukmu", "为你推荐", "為你推薦"),
-        "home" to all("Home", "Início", "Inicio", "Accueil", "Beranda", "首页", "首頁"),
-        "discover" to all("Discover", "Descobrir", "Descubrir", "Découvrir", "Jelajahi", "发现", "發現"),
+        // "discover" is the first tab (provider feed); "home" is the second tab (catalogue grid).
+        "home" to all("Theater", "Teatro", "Teatro", "Théâtre", "Teater", "剧场", "劇場"),
+        "discover" to all("Home", "Início", "Inicio", "Accueil", "Beranda", "首页", "首頁"),
         "discover_preview" to all("For you", "Para você", "Para ti", "Pour vous", "Untukmu", "为你推荐", "為你推薦"),
         "discover_preview_open" to all("Tap the title for the full player", "Toque no título para abrir o player completo", "Toca el título para abrir el reproductor completo", "Touchez le titre pour ouvrir le lecteur complet", "Ketuk judul untuk membuka pemutar lengkap", "点击剧名进入完整播放", "點擊劇名進入完整播放"),
         "category_sweet_romance" to all("Sweet Romance", "Romance doce", "Romance dulce", "Romance douce", "Romantis manis", "甜宠", "甜寵"),
