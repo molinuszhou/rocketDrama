@@ -50,9 +50,14 @@ internal fun DramaAppActivity.createRocketRewardsTabs(): View = LinearLayout(thi
                 isSelected = selected; isClickable = true; isFocusable = true
                 setOnClickListener { selectRocketRewardsTab(progress) }
             }, matchParams())
-            addView(View(this@createRocketRewardsTabs).apply {
-                background = roundedDrawable(if (selected) COLOR_ACCENT else COLOR_REWARD_OUTLINE, 3)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (selected) 3 else 1)))
+            // A short, centred bar marks the active tab. A full-width bar read as a
+            // misplaced divider and made the inactive tab look like a disabled button.
+            addView(LinearLayout(this@createRocketRewardsTabs).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(View(this@createRocketRewardsTabs).apply {
+                    background = roundedDrawable(if (selected) COLOR_ACCENT else 0x00000000, 3)
+                }, LinearLayout.LayoutParams(dp(44), dp(3)))
+            }, matchParams())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 }

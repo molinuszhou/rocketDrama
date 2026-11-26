@@ -65,7 +65,8 @@ private class RocketHomeCarousel(
             ?: host.dp(resources.configuration.screenHeightDp.coerceAtLeast(1))
         // Reserve the agreed home chrome plus navigation and breathing room. On very
         // short windows/large fonts shrink only the image; the page can scroll the copy.
-        val imageBudget = (viewportHeight - host.dp(112 + 94 + 24) - copyHeight)
+        // 64dp toolbar + 48dp categories + 8dp gap, then the dock and breathing room.
+        val imageBudget = (viewportHeight - host.dp(120 + 94 + 24) - copyHeight)
             .coerceAtLeast(host.dp(80))
         val posterHeight = min((cardWidth * 1.38f).toInt().coerceAtLeast(1), imageBudget)
         cards.forEach { card ->

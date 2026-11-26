@@ -235,6 +235,7 @@ internal fun DramaAppActivity.createRewardBalance(
             includeFontPadding = false
             ellipsize = android.text.TextUtils.TruncateAt.END
             letterSpacing = -0.02f
+            minimumHeight = dp(42)
             setAutoSizeTextTypeUniformWithConfiguration(22, 40, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         if (isGem) {
@@ -243,7 +244,7 @@ internal fun DramaAppActivity.createRewardBalance(
             cashBalanceLabel = valueView
             if (isRewardsHeroBalance) rewardHeroCashBalanceLabel = valueView
         }
-        addView(valueView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        addView(valueView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
 }
 

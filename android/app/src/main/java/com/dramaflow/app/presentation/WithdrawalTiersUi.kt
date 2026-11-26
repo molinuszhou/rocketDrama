@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -55,6 +56,9 @@ private fun DramaAppActivity.createWithdrawalTierCard(
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(if (tier.eligible) COLOR_SUNSET else Color.WHITE)
         maxLines = 1
+        // IDR/BRL amounts are longer than the USD copy the mock used; shrink instead
+        // of ellipsizing a real cash figure next to the status chip.
+        setAutoSizeTextTypeUniformWithConfiguration(13, 21, 1, TypedValue.COMPLEX_UNIT_SP)
         ellipsize = android.text.TextUtils.TruncateAt.END
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     header.addView(TextView(this@createWithdrawalTierCard).apply {
@@ -101,13 +105,14 @@ private fun DramaAppActivity.createWithdrawalTierCard(
         textSize = 13f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setSingleLine(true)
         includeFontPadding = false
         setTextColor(if (tier.eligible && !inFlight) COLOR_REWARD_ACTION_TEXT else Color.WHITE)
         background = if (tier.eligible && !inFlight) primaryActionDrawable() else roundedDrawable(0x26FFFFFF, 12)
+        minimumHeight = dp(40)
+        setPadding(dp(10), dp(8), dp(10), dp(8))
         isClickable = true
         setOnClickListener { showWithdrawalTierDialog(wallet, tier) }
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(10) })
+    }, matchParams(top = 10))
 }
 
 internal fun DramaAppActivity.createWithdrawalQualificationSection(
@@ -223,8 +228,10 @@ internal fun DramaAppActivity.createWithdrawalTimelineSection(
                 setTextColor(COLOR_REWARD_ACTION_TEXT)
                 background = primaryActionDrawable()
                 isClickable = true
+                minimumHeight = dp(40)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
                 setOnClickListener { showWithdrawalSupportDialog(request) }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(10) })
+            }, matchParams(top = 10))
         }
     })
 }

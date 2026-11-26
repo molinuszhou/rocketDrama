@@ -350,10 +350,11 @@ internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).app
     }
 
 internal fun DramaAppActivity.scrollPage(build: (LinearLayout) -> Unit): View {
-        // Home: 56dp brand header + 48dp categories + 8dp breathing room.
+        // Home: 64dp brand toolbar + 48dp categories + 8dp breathing room. The extra
+        // 8dp keeps the carousel from touching the selected-tab underline.
         // Other pages retain their asset header; rewards start at the top.
         val topInset = when (activeTab) {
-            MainTab.HOME -> 112
+            MainTab.HOME -> 120
             MainTab.TASKS -> 0
             else -> 128
         }

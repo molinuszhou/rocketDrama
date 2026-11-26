@@ -144,9 +144,11 @@ internal fun DramaAppActivity.createWithdrawalPage(wallet: RewardsApiClient.Wall
             addView(TextView(this@createWithdrawalPage).apply {
                 text = if (isWithdrawalAccountLinked()) t("linked") else t("link_account")
                 textSize = 12f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+                maxLines = 1
+                minimumHeight = dp(40)
                 setTextColor(COLOR_SUNSET); setPadding(dp(8), dp(8), dp(8), dp(8)); isClickable = true
                 setOnClickListener { showWithdrawalAccountDialog(this) }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }, matchParams(bottom = 16))
         addView(LinearLayout(this@createWithdrawalPage).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(20), dp(22), dp(20))
@@ -165,11 +167,12 @@ internal fun DramaAppActivity.createWithdrawalPage(wallet: RewardsApiClient.Wall
                     setTextColor(Color.WHITE)
                     setPadding(0, dp(5), 0, 0)
                     maxLines = 1
+                    minimumHeight = dp(52)
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     includeFontPadding = false
                     letterSpacing = -0.02f
                     setAutoSizeTextTypeUniformWithConfiguration(22, 38, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             balanceRow.addView(ImageView(this@createWithdrawalPage).apply {
                 setImageResource(R.drawable.ic_rocket_wallet); scaleType = ImageView.ScaleType.CENTER_INSIDE; contentDescription = t("wallet")
@@ -182,12 +185,12 @@ internal fun DramaAppActivity.createWithdrawalPage(wallet: RewardsApiClient.Wall
                 setTextColor(COLOR_REWARD_ACTION_TEXT)
                 background = primaryActionDrawable()
                 contentDescription = t("earn_extra_cash")
+                minimumHeight = dp(46)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
             }
             walletChargeButtons.add(extraCashButton)
             updateWalletChargeButton(extraCashButton)
-            addView(extraCashButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
-                bottomMargin = dp(18)
-            })
+            addView(extraCashButton, matchParams(bottom = 18))
             val withdrawal = rewardsSnapshot?.withdrawal
             // Amounts and eligibility are server-issued tiers; this page never derives a
             // 1×/2.5×/4×/5× ladder from the threshold any more.
@@ -212,13 +215,15 @@ internal fun DramaAppActivity.createWithdrawalPage(wallet: RewardsApiClient.Wall
                 setTextColor(COLOR_REWARD_ACTION_TEXT)
                 background = primaryActionDrawable()
                 isClickable = true
+                minimumHeight = dp(44)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
                 setOnClickListener {
                     withdrawalPageShown = false
                     walletPlayerReturnState = null
                     activeTab = MainTab.HOME
                     renderActiveTab()
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(14) })
+            }, matchParams(top = 14))
         }, matchParams(bottom = 14))
     }
 
@@ -271,7 +276,7 @@ internal fun DramaAppActivity.showWithdrawalAccountDialog(linkButton: TextView) 
                 dialog.dismiss()
                 showWithdrawalAccountInput(provider, linkButton)
             }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)).apply { if (index > 0) topMargin = dp(8) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (index > 0) topMargin = dp(8) })
     }
     card.addView(TextView(this).apply {
         text = t("cancel")
@@ -281,8 +286,10 @@ internal fun DramaAppActivity.showWithdrawalAccountDialog(linkButton: TextView) 
         setTextColor(COLOR_TEXT_PRIMARY)
         background = roundedDrawable(COLOR_SURFACE, 16)
         isClickable = true
+        minimumHeight = dp(44)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
         setOnClickListener { dialog.dismiss() }
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(14) })
+    }, matchParams(top = 14))
     dialog.setView(card)
     dialog.show()
     dialog.window?.apply {
