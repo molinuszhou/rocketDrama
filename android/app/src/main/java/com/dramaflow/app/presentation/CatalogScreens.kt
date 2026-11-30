@@ -274,7 +274,7 @@ internal fun DramaAppActivity.showProfileCollectionPage(showFavorites: Boolean) 
     val items = if (showFavorites) favoriteDramas() else recentWatchedDramas()
     val content = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(128), dp(16), dp(94))
+        setPadding(dp(16), dp(128), dp(16), dp(160))
         val toolbar = LinearLayout(this@showProfileCollectionPage).apply { gravity = Gravity.CENTER_VERTICAL }
         toolbar.addView(ImageView(this@showProfileCollectionPage).apply {
             setImageResource(R.drawable.ic_arrow_back)
@@ -341,9 +341,15 @@ internal fun DramaAppActivity.scrollPage(build: (LinearLayout) -> Unit): View {
             MainTab.TASKS -> 0
             else -> 128
         }
+        // The floating savings capsule sits above the tab bar on 剧场/我的; reserve enough
+        // bottom room so the last row can scroll clear of it.
+        val bottomInset = when (activeTab) {
+            MainTab.HOME, MainTab.PROFILE -> 160
+            else -> 94
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(topInset), dp(16), dp(94))
+            setPadding(dp(16), dp(topInset), dp(16), dp(bottomInset))
         }
         build(content)
         return ScrollView(this).apply {
