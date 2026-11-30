@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NovelDrama monogram: a single rounded N stroke. Transparent background so it
-     sits directly on the charcoal header and startup canvas. -->
+<!-- NovelDrama mark: a speech bubble carrying a play core. Stories plus video,
+     drawn as one friendly silhouette that stays readable at 32 dp. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="96dp"
     android:height="96dp"
-    android:viewportWidth="96"
-    android:viewportHeight="96">
+    android:viewportWidth="108"
+    android:viewportHeight="108">
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="@color/rocket_lime"
-        android:strokeWidth="12"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M30.8,70.4 L30.8,25.6 L65.2,70.4 L65.2,25.6" />
+        android:fillColor="@color/rocket_lime"
+        android:pathData="M38,20 H72 Q90,20 90,38 V60 Q90,78 72,78 H50 L34,94 V78 H38 Q20,78 20,60 V38 Q20,20 38,20 Z" />
+    <path
+        android:fillColor="@color/rocket_charcoal"
+        android:pathData="M44,38 L66,52 L44,66 Z" />
 </vector>
