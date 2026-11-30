@@ -865,14 +865,25 @@ class DramaAppActivity : FragmentActivity() {
             )
         }
         root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
-        // Explicit entry points on Home / Rewards replace the floating jar, so it
-        // cannot obscure poster actions, two-column task cards, or bottom tabs.
-        // Only the profile keeps the floating jar; the 首页 feed and 剧场 grid own their entries.
-        if (activeTab == MainTab.PROFILE) {
-            root.addView(createFloatingRewardWheel(), FrameLayout.LayoutParams(dp(130), dp(112), Gravity.END or Gravity.BOTTOM).apply {
-                marginEnd = 0
-                bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 12)
-            })
+        // Keep the savings entry visible on the 首页 feed and 剧场 grid. The compact
+        // Home capsule sits above the provider info panel; the 剧场/我的 capsule sits
+        // just above the tab bar. Rewards keeps its own inline entry, so no overlay there.
+        when (activeTab) {
+            MainTab.HOME, MainTab.PROFILE -> root.addView(
+                createFloatingRewardWheel(),
+                FrameLayout.LayoutParams(dp(118), dp(52), Gravity.END or Gravity.BOTTOM).apply {
+                    marginEnd = dp(14)
+                    bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 12)
+                },
+            )
+            MainTab.DISCOVER -> root.addView(
+                createFloatingRewardWheel(compact = true),
+                FrameLayout.LayoutParams(dp(108), dp(46), Gravity.START or Gravity.BOTTOM).apply {
+                    marginStart = dp(14)
+                    bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 170)
+                },
+            )
+            else -> Unit
         }
     }
 

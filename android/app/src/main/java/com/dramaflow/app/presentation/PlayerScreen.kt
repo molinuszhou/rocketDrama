@@ -222,7 +222,7 @@ private fun DramaAppActivity.renderLegacyPlayer(drama: LocalDrama, startIndex: I
         })
         root.addView(playerView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(createPlayerChrome(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        root.addView(createFloatingRewardWheel(compact = true), FrameLayout.LayoutParams(dp(112), dp(96), Gravity.END or Gravity.BOTTOM).apply {
+        root.addView(createFloatingRewardWheel(compact = true), FrameLayout.LayoutParams(dp(108), dp(82), Gravity.END or Gravity.BOTTOM).apply {
             marginEnd = dp(12)
             bottomMargin = dp(166)
         })

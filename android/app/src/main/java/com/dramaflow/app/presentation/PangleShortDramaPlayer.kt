@@ -193,6 +193,13 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
                 bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 170)
             },
         )
+        root.addView(
+            createFloatingRewardWheel(compact = true),
+            FrameLayout.LayoutParams(dp(108), dp(46), Gravity.START or Gravity.BOTTOM).apply {
+                marginStart = dp(14)
+                bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 170)
+            },
+        )
         root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
     } else {
         // PSSDK remains the actual player. These are JoyeDrama controls mapped only to public APIs.
@@ -228,8 +235,8 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
             marginStart = dp(14)
             bottomMargin = dp(16)
         })
-        root.addView(rewardWheel, FrameLayout.LayoutParams(dp(112), dp(96), Gravity.END or Gravity.BOTTOM).apply {
-            marginEnd = 0
+        root.addView(rewardWheel, FrameLayout.LayoutParams(dp(108), dp(82), Gravity.END or Gravity.BOTTOM).apply {
+            marginEnd = dp(12)
             bottomMargin = dp(166)
         })
         root.post {
@@ -337,20 +344,30 @@ private fun DramaAppActivity.createDiscoverDramaInfoPanel(): View = LinearLayout
 private fun DramaAppActivity.createDiscoverEpisodeFloatButton(): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     gravity = Gravity.CENTER
-    alpha = 0.96f
+    alpha = 1f
     isClickable = true
     contentDescription = t("discover_open_episodes")
+    setPadding(dp(8), dp(6), dp(8), dp(4))
+    background = android.graphics.drawable.GradientDrawable().apply {
+        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        cornerRadius = dp(20).toFloat()
+        setColor(0xE615171C.toInt())
+        setStroke(dp(1), 0x66D7F75B)
+    }
+    elevation = dp(6).toFloat()
     addView(ImageView(this@createDiscoverEpisodeFloatButton).apply {
         setImageResource(R.drawable.ic_episode_stack)
+        imageTintList = ColorStateList.valueOf(COLOR_ACCENT)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-    }, LinearLayout.LayoutParams(dp(32), dp(32)))
+    }, LinearLayout.LayoutParams(dp(30), dp(30)))
     addView(TextView(this@createDiscoverEpisodeFloatButton).apply {
         text = t("episodes")
-        textSize = 12f
+        textSize = 11f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         maxLines = 1
-        setTextColor(Color.WHITE)
-        setPadding(0, dp(4), 0, 0)
+        setTextColor(COLOR_TEXT_PRIMARY)
+        setPadding(0, dp(3), 0, 0)
     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)))
     setOnClickListener { openDiscoverPreviewEpisodes() }
 }

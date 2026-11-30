@@ -314,8 +314,8 @@ internal fun DramaAppActivity.showProfileCollectionPage(showFavorites: Boolean) 
     root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     root.addView(createPersistentAssetHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120), Gravity.TOP))
     root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
-    root.addView(createFloatingRewardWheel(), FrameLayout.LayoutParams(dp(130), dp(112), Gravity.END or Gravity.BOTTOM).apply {
-        marginEnd = 0
+    root.addView(createFloatingRewardWheel(), FrameLayout.LayoutParams(dp(118), dp(52), Gravity.END or Gravity.BOTTOM).apply {
+        marginEnd = dp(14)
         bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 12)
     })
 }
@@ -695,7 +695,7 @@ internal fun DramaAppActivity.createCompactDramaCard(drama: LocalDrama): View = 
             addView(View(this@createCompactDramaCard).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xB015171C.toInt(), Color.TRANSPARENT))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(createPill(t("episodes_count", drama.total.coerceAtLeast(1)), COLOR_HOME_EPISODE_GOLD), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(8); bottomMargin = dp(8) })
+            addView(createPill(t("episodes_count", drama.total.coerceAtLeast(1)), COLOR_HOME_EPISODE_GOLD, COLOR_INK), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(8); bottomMargin = dp(8) })
         }
         addView(poster, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(184)))
         addView(TextView(this@createCompactDramaCard).apply {
@@ -954,7 +954,7 @@ internal fun DramaAppActivity.createDramaCard(drama: LocalDrama): View = LinearL
             addView(View(this@createDramaCard).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0x9915171C.toInt(), Color.TRANSPARENT))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(createPill(t("episodes_count", drama.total.coerceAtLeast(1)), COLOR_HOME_EPISODE_GOLD), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(7); bottomMargin = dp(7) })
+            addView(createPill(t("episodes_count", drama.total.coerceAtLeast(1)), COLOR_HOME_EPISODE_GOLD, COLOR_INK), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(7); bottomMargin = dp(7) })
         }
         addView(poster, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(195)))
         addView(TextView(this@createDramaCard).apply {
@@ -968,10 +968,15 @@ internal fun DramaAppActivity.createDramaCard(drama: LocalDrama): View = LinearL
         })
     }
 
-internal fun DramaAppActivity.createPill(text: String, color: Int): TextView = TextView(this).apply {
+internal fun DramaAppActivity.createPill(
+    text: String,
+    color: Int,
+    textColor: Int = Color.WHITE,
+): TextView = TextView(this).apply {
         this.text = text
         textSize = 11f
-        setTextColor(Color.WHITE)
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(textColor)
         gravity = Gravity.CENTER
         setPadding(dp(8), dp(4), dp(8), dp(4))
         background = roundedDrawable(color, 12)

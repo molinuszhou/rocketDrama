@@ -67,43 +67,77 @@ import java.util.UUID
 import kotlin.random.Random
 
 internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false): View {
-        val gemSize = if (compact) dp(52) else dp(58)
-        val gem = ImageView(this).apply {
-            // A single vector piggy-bank mark replaces the mixed 3D cash artwork.
-            setImageResource(R.drawable.ic_rocket_piggy)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            alpha = 1f
-            contentDescription = t("claim_all")
+        val iconSize = if (compact) dp(32) else dp(36)
+        val iconBubble = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(COLOR_ACCENT)
+            }
+            addView(ImageView(this@createFloatingRewardWheel).apply {
+                // Lime coin + charcoal piggy reads clearly against both posters and video.
+                setImageResource(R.drawable.ic_rocket_piggy)
+                imageTintList = ColorStateList.valueOf(COLOR_INK)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        val label = TextView(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            textSize = if (compact) 12f else 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(COLOR_TEXT_PRIMARY)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            includeFontPadding = false
+            setPadding(dp(8), 0, dp(2), 0)
+            setAutoSizeTextTypeUniformWithConfiguration(9, if (compact) 12 else 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            isClickable = false
+        }
+        floatingWheelLabels.add(label); updateFloatingRewardWheel(label)
+        val capsule = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(7), dp(7), dp(10), dp(7))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(if (compact) 23 else 26).toFloat()
+                setColor(0xF215171C.toInt())
+                setStroke(dp(1), 0x66D7F75B)
+            }
+            elevation = dp(6).toFloat()
             isClickable = true
+            contentDescription = t("reward_piggy_title")
             setOnClickListener {
                 if (rewardsSnapshot?.ring?.claimable == true) showEpisodeRewardClaimDialog() else {
                     exoPlayer?.pause(); playerIsPaused = true; activeTab = MainTab.TASKS; showCatalog()
                 }
             }
+            addView(iconBubble, LinearLayout.LayoutParams(iconSize, iconSize))
+            addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
-        ObjectAnimator.ofFloat(gem, View.TRANSLATION_Y, 0f, -dp(4).toFloat(), 0f).apply {
-            duration = 1_700L; repeatCount = ObjectAnimator.INFINITE; interpolator = AccelerateDecelerateInterpolator(); start()
-        }
-        val label = TextView(this).apply {
-            gravity = Gravity.CENTER; textSize = if (compact) 11f else 12f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(COLOR_FLOATING_GOLD); setPadding(dp(4), dp(5), dp(4), dp(5)); background = roundedDrawable(0xC015171C.toInt(), 16)
-            alpha = 1f
-            isClickable = true; setOnClickListener { gem.performClick() }
-        }
-        floatingWheelLabels.add(label); updateFloatingRewardWheel(label)
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false
-            addView(FrameLayout(this@createFloatingRewardWheel).apply {
-                clipChildren = false; clipToPadding = false
-                addView(gem, FrameLayout.LayoutParams(gemSize, gemSize, Gravity.CENTER))
-            }, LinearLayout.LayoutParams(gemSize, gemSize))
-            addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(25)).apply { topMargin = dp(1) })
-            if ((playerShown || sdkPlayerShown) && rewardsSnapshot?.unlock?.episodeRewardBoostEnabled == true) {
-                val boostButton = TextView(this@createFloatingRewardWheel).apply { textSize = 11f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setPadding(dp(10), dp(6), dp(10), dp(6)) }
-                floatingBoostButtons.add(boostButton); updateFloatingRewardBoostButton(boostButton)
-                addView(boostButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)).apply { topMargin = dp(7) })
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            addView(capsule, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (compact) 46 else 52)))
+            // The player keeps its episode-boost entry, now as a matching lime chip below
+            // the savings capsule. Home preview owns the same capsule without the extra chip.
+            if (compact && !sdkDiscoverPreviewActive && (playerShown || sdkPlayerShown) && rewardsSnapshot?.unlock?.episodeRewardBoostEnabled == true) {
+                val boostButton = TextView(this@createFloatingRewardWheel).apply {
+                    textSize = 10f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), 0, dp(8), 0)
+                }
+                floatingBoostButtons.add(boostButton)
+                updateFloatingRewardBoostButton(boostButton)
+                addView(boostButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)).apply { topMargin = dp(5) })
             }
         }
+        ObjectAnimator.ofFloat(root, View.TRANSLATION_Y, 0f, -dp(2).toFloat(), 0f).apply {
+            duration = 2_400L; repeatCount = ObjectAnimator.INFINITE; interpolator = AccelerateDecelerateInterpolator(); start()
+        }
+        return root
     }
 
 internal fun DramaAppActivity.refreshFloatingRewardWheels() {
@@ -267,11 +301,25 @@ internal fun DramaAppActivity.updateFloatingRewardBoostButton(button: TextView) 
 internal fun DramaAppActivity.updateFloatingRewardWheel(label: TextView) {
         val ring = rewardsSnapshot?.ring
         val wallet = rewardsSnapshot?.wallet
-        label.text = when {
-            ring == null || wallet == null -> "…"
-            ring.claimable -> formatCurrencyAmount(wallet, ring.rewardCash, null, false)
-            else -> formatCurrencyAmount(wallet, "0", null, false)
+        when {
+            ring == null || wallet == null -> {
+                label.text = "…"
+                label.setTextColor(COLOR_TEXT_MUTED)
+            }
+            ring.claimable -> {
+                label.text = formatCurrencyAmount(wallet, ring.rewardCash, null, false)
+                label.setTextColor(COLOR_ACCENT)
+            }
+            (ring.rewardCash.toDoubleOrNull() ?: 0.0) > 0.0 -> {
+                label.text = formatCurrencyAmount(wallet, ring.rewardCash, null, false)
+                label.setTextColor(COLOR_TEXT_PRIMARY)
+            }
+            else -> {
+                label.text = t("reward_piggy_title")
+                label.setTextColor(COLOR_TEXT_PRIMARY)
+            }
         }
+        label.contentDescription = label.text
     }
 
 internal fun DramaAppActivity.createRingCard(): View {
@@ -705,6 +753,6 @@ internal fun DramaAppActivity.createActivityRewardDemo(): View = LinearLayout(th
             background = roundedDrawable(COLOR_SURFACE, 12)
             setPadding(dp(11), dp(7), dp(11), dp(7))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(createPill("+120 点数", COLOR_PURPLE))
+        row.addView(createPill("+120 点数", COLOR_PURPLE, COLOR_INK))
         addView(row)
     }
