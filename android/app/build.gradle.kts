@@ -107,7 +107,9 @@ if (commercialReleaseRequested) {
 // Firebase configuration is an environment credential, never committed. Do not apply the Google
 // Services plugin to a stale config registered for the former test package: it would make a
 // formal build look valid while emitting the wrong Firebase resources.
-val formalApplicationId = "com.feather.joyelledrama"
+// RocketDrama ships under its own Play identity. The PSSDK license is bound to this package,
+// so it must stay in sync with the license issued for the short-drama console.
+val formalApplicationId = "com.rocketfire.novdrama"
 val googleServicesConfigPresent = listOf(
     file("google-services.json"),
     file("src/debug/google-services.json"),
