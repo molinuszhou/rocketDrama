@@ -175,7 +175,7 @@ android {
         // Local ADN/reporting reconciliation is an internal Debug-only tool. Production packages
         // never create its files, expose its UI, or include its FileProvider.
         buildConfigField("boolean", "LOCAL_AUDIT_ENABLED", "false")
-        resValue("string", "app_name", "JoyeDrama")
+        resValue("string", "app_name", "NovelDrama")
         buildConfigField("String", "REWARDS_API_BASE_URL", "\"${escapeBuildConfig(rewardsApiBaseUrl)}\"")
         manifestPlaceholders["ADMOB_APP_ID"] = topOnAdmobAppId
     }
