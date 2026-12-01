@@ -275,7 +275,7 @@ internal fun DramaAppActivity.showProfileCollectionPage(showFavorites: Boolean) 
     val items = if (showFavorites) favoriteDramas() else recentWatchedDramas()
     val content = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(128), dp(16), dp(160))
+        setPadding(dp(16), dp(RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false)), dp(16), dp(160))
         val toolbar = LinearLayout(this@showProfileCollectionPage).apply { gravity = Gravity.CENTER_VERTICAL }
         toolbar.addView(ImageView(this@showProfileCollectionPage).apply {
             setImageResource(R.drawable.ic_arrow_back)
@@ -313,7 +313,7 @@ internal fun DramaAppActivity.showProfileCollectionPage(showFavorites: Boolean) 
     catalogPage = page
     root.removeAllViews()
     root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    root.addView(createPersistentAssetHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120), Gravity.TOP))
+    root.addView(createPersistentAssetHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP), Gravity.TOP))
     root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
     root.addView(createFloatingRewardWheel(), FrameLayout.LayoutParams(dp(118), dp(52), Gravity.END or Gravity.BOTTOM).apply {
         marginEnd = dp(14)
@@ -334,8 +334,8 @@ internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).app
     }
 
 internal fun DramaAppActivity.scrollPage(build: (LinearLayout) -> Unit): View {
-        // Theater: shared 120dp wallet + 48dp categories + 8dp breathing room.
-        // Home/Profile keep 128dp; rewards start at the top. The real provider
+        // Theater: one 64dp wallet/ad row + 48dp categories + 8dp breathing room.
+        // Home/Profile keep 72dp; rewards start at the top. The real provider
         // preview has its own container reservation, not this ScrollView's padding.
         val topInset = when (activeTab) {
             MainTab.HOME -> RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = true)
@@ -545,7 +545,7 @@ internal fun DramaAppActivity.showSearchPage() {
         playerShown = false
         withdrawalPageShown = false
         gemBalanceAnchor = null; gemBalanceLabel = null; cashBalanceLabel = null
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(128), dp(16), dp(36)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false)), dp(16), dp(36)) }
         val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         titleRow.addView(ImageView(this@showSearchPage).apply { setImageResource(R.drawable.ic_arrow_back); imageTintList = ColorStateList.valueOf(COLOR_TEXT_PRIMARY); scaleType = ImageView.ScaleType.CENTER_INSIDE; contentDescription = t("back"); isClickable = true; setOnClickListener { renderActiveTab() } }, LinearLayout.LayoutParams(dp(40), dp(40)))
         titleRow.addView(TextView(this@showSearchPage).apply { text = t("search"); textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_TEXT_PRIMARY); setPadding(dp(5), 0, 0, 0) })
@@ -631,7 +631,7 @@ internal fun DramaAppActivity.showSearchPage() {
         render("")
         root.removeAllViews()
         root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        root.addView(createPersistentAssetHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120), Gravity.TOP))
+        root.addView(createPersistentAssetHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP), Gravity.TOP))
     }
 
 internal fun DramaAppActivity.createSdkSearchDramaCard(card: ShortDramaSdkManager.DramaCard): View = LinearLayout(this).apply {

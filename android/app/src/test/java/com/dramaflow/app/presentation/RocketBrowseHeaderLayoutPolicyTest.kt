@@ -5,52 +5,50 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RocketBrowseHeaderLayoutPolicyTest {
-    @Test fun theaterContentClearsWalletAndCategories() {
-        assertEquals(120, RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP)
+    @Test fun theaterContentClearsCompactWalletAndCategories() {
+        assertEquals(64, RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP)
         assertEquals(48, RocketBrowseHeaderLayoutPolicy.CATEGORIES_HEIGHT_DP)
-        assertEquals(176, RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = true))
-        assertEquals(8, RocketBrowseHeaderLayoutPolicy.scrollTopDp(true) -
-            RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP - RocketBrowseHeaderLayoutPolicy.CATEGORIES_HEIGHT_DP)
+        assertEquals(120, RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = true))
     }
 
-    @Test fun homeAndProfileKeepTheirExistingScrollReservation() {
-        assertEquals(128, RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false))
+    @Test fun homeAndSecondaryPagesClearTheSameCompactHeader() {
+        assertEquals(72, RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false))
+        assertEquals(8, RocketBrowseHeaderLayoutPolicy.CONTENT_GAP_DP)
     }
 
-    @Test fun walletAndSearchKeep44DpTouchTargets() {
+    @Test fun oneRowRetainsTouchTargetsAndVerticalInsets() {
         assertEquals(44, RocketBrowseHeaderLayoutPolicy.TOUCH_TARGET_DP)
+        assertTrue(RocketBrowseHeaderLayoutPolicy.INLINE_ROW_HEIGHT_DP >= RocketBrowseHeaderLayoutPolicy.TOUCH_TARGET_DP)
+        assertEquals(64, RocketBrowseHeaderLayoutPolicy.INLINE_ROW_HEIGHT_DP + 8 + 8)
     }
 
-    @Test fun narrowPhonesStillGiveMoneyAnIndependentSlot() {
+    @Test fun narrowPhonesKeepRealMoneyAndExplicitAdActionInOneRow() {
         for (width in listOf(280, 320, 360, 393, 412, 600, 840)) {
-            assertTrue("Amount slot at $width dp must remain at least 110dp",
-                RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(width, includeSearch = true) >= 110)
+            assertTrue("Money slot at $width dp must remain at least 70dp",
+                RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(width, true) >= 70)
+            assertTrue(RocketBrowseHeaderLayoutPolicy.bonusSlotWidthDp(width) >= RocketBrowseHeaderLayoutPolicy.TOUCH_TARGET_DP)
             assertEquals(50, RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(width, false) -
                 RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(width, true))
         }
     }
 
-    @Test fun commonLongBrlAndIdrAmountsHaveMoreRoomThanBefore() {
-        assertEquals(150, RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(320, includeSearch = true))
-        assertEquals(190, RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(360, includeSearch = true))
-        // No translated brand title shares this slot. Glyph fitting is Android autosize's
-        // responsibility; this check protects geometry rather than claiming font rendering.
-        assertTrue(RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(320, true) >
-            RocketBrowseHeaderLayoutPolicy.TOUCH_TARGET_DP * 3)
+    @Test fun commonLongBrlAndIdrAmountsKeepAnIndependentWeightedSlot() {
+        assertEquals(100, RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(320, true))
+        assertEquals(130, RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(360, true))
+        // Android autosize handles actual glyph fitting; this is not a font-rendering test.
+        assertTrue(RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(320, true) > 44 * 2)
     }
 
-    @Test fun invalidTinyWidthDoesNotProduceNegativeLayoutDimensions() {
-        assertEquals(0, RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(80, includeSearch = true))
+    @Test fun invalidTinyWidthDoesNotProduceNegativeDimensions() {
+        for (width in listOf(0, 80, Int.MIN_VALUE)) {
+            assertEquals(0, RocketBrowseHeaderLayoutPolicy.amountSlotWidthDp(width, true))
+        }
     }
 
-    @Test fun largeFontScalesHideOnlyTheOptionalEyebrow() {
-        for (scale in listOf(0.85f, 1f, 1.2f)) {
-            assertTrue(RocketBrowseHeaderLayoutPolicy.showBalanceEyebrow(scale))
-        }
-        for (scale in listOf(1.21f, 1.3f, 1.5f, 2f, Float.NaN, Float.POSITIVE_INFINITY, 0f)) {
-            assertTrue(!RocketBrowseHeaderLayoutPolicy.showBalanceEyebrow(scale))
-            assertEquals(120, RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP)
-            assertEquals(44, RocketBrowseHeaderLayoutPolicy.TOUCH_TARGET_DP)
-        }
+    @Test fun bonusActionDoesNotGrowWithoutBoundOnTablets() {
+        assertEquals(88, RocketBrowseHeaderLayoutPolicy.bonusSlotWidthDp(280))
+        assertEquals(98, RocketBrowseHeaderLayoutPolicy.bonusSlotWidthDp(320))
+        assertEquals(132, RocketBrowseHeaderLayoutPolicy.bonusSlotWidthDp(840))
+        assertEquals(132, RocketBrowseHeaderLayoutPolicy.bonusSlotWidthDp(Int.MAX_VALUE))
     }
 }

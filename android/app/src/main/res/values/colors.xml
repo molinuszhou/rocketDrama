@@ -9,7 +9,7 @@
     <color name="rocket_coral">#FFAA91</color>
     <!-- Legacy resource names remain, but main actions now use mint teal rather than one lime. -->
     <color name="surface_dark">@color/rocket_deep_sea</color>
-    <color name="brand_purple">@color/rocket_teal</color>
+    <color name="brand_purple">@color/rocket_lime</color>
     <color name="cloud_white">@color/rocket_deep_sea</color>
     <color name="startup_warm">@color/rocket_deep_sea</color>
     <color name="mist_blue">@color/rocket_deep_sea</color>

@@ -74,51 +74,27 @@ internal fun DramaAppActivity.createInlineNotice(message: String): View = TextVi
         background = roundedDrawable(COLOR_CARD, 16)
     }
 
-/** One server-backed total balance, shared by browse pages and ordinary wallet headers. */
+/** One compact row: confirmed balance, explicit extra-cash ad action and optional search. */
 internal fun DramaAppActivity.createPersistentAssetHeader(includeSearch: Boolean = false): View {
     val wallet = rewardsSnapshot?.wallet
     val shell = FrameLayout(this).apply { background = pageCanvasDrawable() }
-    val column = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), 0, dp(16), 0)
-    }
-    column.addView(TextView(this).apply {
-        text = t("wallet_total_label")
-        textSize = 11f
-        setTextColor(COLOR_TEXT_MUTED)
-        includeFontPadding = false
-        maxLines = 1
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        setPadding(dp(48), 0, 0, 0)
-        // The optional eyebrow may disappear at large font scales, but its reserved
-        // space and the full accessible balance remain stable above the 44dp money row.
-        visibility = if (RocketBrowseHeaderLayoutPolicy.showBalanceEyebrow(resources.configuration.fontScale)) View.VISIBLE else View.INVISIBLE
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(16)))
-    val brandRow = LinearLayout(this).apply {
+    val row = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isBaselineAligned = false
+        setPadding(dp(16), 0, dp(16), 0)
     }
-    brandRow.addView(ImageView(this).apply {
-        setImageResource(R.drawable.ic_rocket_brand)
-        scaleType = ImageView.ScaleType.CENTER_INSIDE
-        contentDescription = t("brand_name")
-    }, LinearLayout.LayoutParams(dp(32), dp(32)))
-    // The compact brand mark leaves the money slot all remaining width. A long BRL/IDR
-    // amount never competes with a translated title or a weighted search action.
+    // Brand decoration and the second hint row do not compete with real money anymore.
     val walletChip = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         isBaselineAligned = false
         minimumWidth = dp(44)
         minimumHeight = dp(44)
-        background = roundedDrawable(COLOR_CARD, 24)
-        setPadding(dp(10), 0, dp(10), 0)
+        background = null
+        setPadding(dp(6), 0, dp(6), 0)
         isClickable = true
         isFocusable = true
         contentDescription = t("wallet_open")
-        // The chip may outlive a bootstrap/settlement refresh. Open the current wallet,
-        // not the snapshot captured when this View was created.
         setOnClickListener { rewardsSnapshot?.wallet?.let(::showWithdrawalPage) ?: toast(t("wallet_syncing")) }
         accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
@@ -134,55 +110,49 @@ internal fun DramaAppActivity.createPersistentAssetHeader(includeSearch: Boolean
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     cashBalanceAnchor = icon
-    walletChip.addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)))
+    walletChip.addView(icon, LinearLayout.LayoutParams(dp(18), dp(18)))
     val amount = TextView(this).apply {
         text = wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
-        typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_TEXT_PRIMARY); maxLines = 1
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_TEXT_PRIMARY)
+        maxLines = 1
         includeFontPadding = false
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         ellipsize = android.text.TextUtils.TruncateAt.END
         setAutoSizeTextTypeUniformWithConfiguration(9, 19, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     }
     cashBalanceLabel = amount
-    // MATCH_PARENT fills the real 44dp chip: centering is not based on a text baseline.
-    walletChip.addView(amount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(6) })
-    brandRow.addView(walletChip, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
-    if (includeSearch) {
-        brandRow.addView(createRocketHeaderSearchAction(), LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
-    }
-    column.addView(brandRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
-    val bonusRow = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        isBaselineAligned = false
-        background = roundedDrawable(COLOR_CARD, 16)
-        setPadding(dp(12), 0, dp(8), 0)
-    }
-    bonusRow.addView(TextView(this).apply {
-        text = t("wallet_bonus_hint"); textSize = 12f; maxLines = 2
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        includeFontPadding = false
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        setTextColor(COLOR_TEXT_MUTED)
-    }, LinearLayout.LayoutParams(0, dp(44), 1.2f).apply { marginEnd = dp(8) })
+    walletChip.addView(amount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(4) })
+    row.addView(walletChip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
     val bonus = TextView(this).apply {
-        typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-        includeFontPadding = false; maxLines = 1
-        minimumWidth = dp(44); minimumHeight = dp(44)
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        maxLines = 2
+        minimumWidth = dp(44)
+        minimumHeight = dp(44)
         ellipsize = android.text.TextUtils.TruncateAt.END
-        setPadding(dp(12), dp(4), dp(12), dp(4)); contentDescription = t("bonus_cash")
+        setPadding(dp(6), dp(2), dp(6), dp(2))
+        contentDescription = t("bonus_cash")
+        tooltipText = t("bonus_cash")
     }
     walletHeaderBoostButtons.add(bonus)
     updateWalletHeaderBoostButton(bonus)
-    bonus.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-    bonusRow.addView(bonus, LinearLayout.LayoutParams(0, dp(44), 1f))
+    bonus.setAutoSizeTextTypeUniformWithConfiguration(7, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     val cooldown = ChargeCooldownRingView(this)
-    walletChargeCooldownRings.add(cooldown); updateWalletChargeCooldownRing(cooldown)
-    bonusRow.addView(cooldown, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(4) })
-    column.addView(bonusRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(4) })
-    shell.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(108), Gravity.TOP).apply { topMargin = dp(8) })
-    // Catalog fits system windows on older releases; Android 15+ insets the shared
-    // root once. Do not move fixed 108dp content down a second time inside 120dp.
+    walletChargeCooldownRings.add(cooldown)
+    updateWalletChargeCooldownRing(cooldown)
+    // The cooldown ring occupies the existing play-icon slot, not an extra horizontal column.
+    val bonusHost = FrameLayout(this).apply {
+        addView(bonus, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(cooldown, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(6) })
+    }
+    row.addView(bonusHost, LinearLayout.LayoutParams(dp(RocketBrowseHeaderLayoutPolicy.bonusSlotWidthDp(resources.configuration.screenWidthDp)), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(6) })
+    if (includeSearch) {
+        row.addView(createRocketHeaderSearchAction(), LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(6) })
+    }
+    shell.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.INLINE_ROW_HEIGHT_DP), Gravity.TOP).apply { topMargin = dp(8) })
+    // System insets remain owned by the existing shared root/window policy.
     return shell
 }
 

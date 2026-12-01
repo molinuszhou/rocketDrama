@@ -69,16 +69,13 @@ import kotlin.random.Random
 internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false): View {
         val iconSize = if (compact) dp(32) else dp(36)
         val iconBubble = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFFE8FFF6.toInt())
-            }
+            background = null
             addView(ImageView(this@createFloatingRewardWheel).apply {
                 // A full-colour banknote stack is readable against both posters and video.
                 setImageResource(R.drawable.ic_rocket_banknote)
                 imageTintList = null
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(6), dp(6), dp(6), dp(6))
+                setPadding(dp(2), dp(2), dp(2), dp(2))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val label = TextView(this).apply {
@@ -86,6 +83,7 @@ internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false
             textSize = if (compact) 12f else 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(COLOR_TEXT_PRIMARY)
+            setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), Color.BLACK)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
@@ -98,13 +96,8 @@ internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(7), dp(7), dp(10), dp(7))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(if (compact) 23 else 26).toFloat()
-                setColor(0xF215171C.toInt())
-                setStroke(dp(1), 0x665DE0BE)
-            }
-            elevation = dp(6).toFloat()
+            background = null
+            elevation = 0f
             isClickable = true
             contentDescription = t("reward_piggy_title")
             setOnClickListener {

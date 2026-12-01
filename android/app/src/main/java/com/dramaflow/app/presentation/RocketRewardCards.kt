@@ -13,7 +13,8 @@ import com.dramaflow.app.rewards.RewardsApiClient
 internal fun DramaAppActivity.createRocketPiggyRewardCard(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     setPadding(dp(18), dp(18), dp(18), dp(16))
-    background = rewardVisualSurface(0xFFE5F8F0.toInt(), 0xFFF2FBF6.toInt(), 0xFFC4EBDD.toInt())
+    background = null
+    elevation = 0f
     addView(createRocketRewardsCardHeader(t("reward_piggy_title"), R.drawable.ic_rocket_banknote), matchParams())
     val amountRow = LinearLayout(this@createRocketPiggyRewardCard).apply {
         orientation = if (rocketRewardsUseSingleColumn()) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL

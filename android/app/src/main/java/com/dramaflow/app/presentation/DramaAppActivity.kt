@@ -850,8 +850,8 @@ class DramaAppActivity : FragmentActivity() {
         catalogPage = page
         root.removeAllViews()
         root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // Both browse tabs show the same 120dp total-balance header. Theater's 48dp
-        // category rail follows it, matching scrollPage's 176dp content reservation.
+        // Both browse tabs show the same 64dp balance/extra-cash row. Theater's 48dp
+        // category rail follows it, matching scrollPage's 120dp content reservation.
         // The rewards page owns its white header; never overlay the old dark asset bar.
         rewardsStickyAssetHeader = null
         if (activeTab == MainTab.HOME) {

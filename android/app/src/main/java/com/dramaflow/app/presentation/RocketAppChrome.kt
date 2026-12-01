@@ -7,7 +7,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.dramaflow.app.R
 
-/** Theater uses the same 120dp server-backed wallet as Home, with search retained. */
+/** Theater uses the same compact 64dp server-backed wallet as Home, with search retained. */
 internal fun DramaAppActivity.createRocketHomeHeader(): View = createPersistentAssetHeader(includeSearch = true)
 
 /** Fixed-size action: translated labels cannot consume the wallet's horizontal budget. */
