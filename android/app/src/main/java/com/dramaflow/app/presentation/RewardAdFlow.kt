@@ -80,29 +80,53 @@ internal fun DramaAppActivity.requestRewardedAction(
         fallbackToInterstitialWhenUnavailable: Boolean = true,
         deferCashAnimation: Boolean = true,
     ) {
+        val isLuckyWheel = LuckyWheelAdAuthorizationPolicy.requiresRewardedCreative(placementId)
+        val wheelSettlementUnavailable = if (isLuckyWheel) onSettlementUnavailable ?: onAdUnavailable else null
+        fun rejectBeforeAd(message: String) {
+            toast(message)
+            // Existing episode callers may use unavailable-ad callbacks to request an unlock.
+            // Only the wheel needs these early notifications to release its processing state.
+            if (isLuckyWheel) onAdUnavailable?.invoke(message)
+        }
+        // Do not read (and discard) an active PREPARED checkpoint while a wheel request is busy.
+        if (isLuckyWheel && (fullscreenAdInProgress || fullscreenAdRequestInFlight || rewardSettlementInFlight)) {
+            rejectBeforeAd(t("ad_loading"))
+            return
+        }
         if (readSettledRewardedTarget() != null ||
             readPendingInterstitialIncentive()?.requiresTargetRelease() == true
         ) {
             releaseSettledRewardedTargetIfPossible()
             releasePendingInterstitialIncentiveTargetIfPossible()
-            toast(t("reward_settlement_pending"))
+            rejectBeforeAd(t("reward_settlement_pending"))
             return
         }
-        if (readPendingRewardedSettlement() != null) {
-            retryPendingRewardedSettlement(onSettled)
-            toast(t("reward_settlement_pending"))
+        val pendingRewardedSettlement = readPendingRewardedSettlement()
+        if (pendingRewardedSettlement != null) {
+            val canDeliver = LuckyWheelAdAuthorizationPolicy.canDeliverPendingSettlement(
+                pendingRewardedSettlement, placementId, targetId,
+            )
+            // A matching verified wheel request is retrying settlement, not failing to show an ad.
+            // Keep its caller busy until the actual server result; unrelated requests still release.
+            if (isLuckyWheel && canDeliver) toast(t("reward_settlement_pending"))
+            else rejectBeforeAd(t("reward_settlement_pending"))
+            retryPendingRewardedSettlement(
+                onSettled = if (canDeliver) onSettled else null,
+                onSettlementUnavailable = if (canDeliver) wheelSettlementUnavailable else null,
+            )
+            if (!isLuckyWheel) toast(t("reward_settlement_pending"))
             return
         }
-        if (fullscreenAdInProgress || fullscreenAdRequestInFlight || rewardSettlementInFlight) { toast(t("ad_loading")); return }
+        if (fullscreenAdInProgress || fullscreenAdRequestInFlight || rewardSettlementInFlight) { rejectBeforeAd(t("ad_loading")); return }
         when (consentStore.read()) {
-            AdConsent.DECLINED -> { toast(t("enable_ads_to_continue")); return }
+            AdConsent.DECLINED -> { rejectBeforeAd(t("enable_ads_to_continue")); return }
             AdConsent.UNKNOWN -> consentStore.save(AdConsent.GRANTED)
             AdConsent.GRANTED -> Unit
         }
-        if (!rewardsApi.isConfigured) { toast(t("rewards_service_not_configured")); return }
+        if (!rewardsApi.isConfigured) { rejectBeforeAd(t("rewards_service_not_configured")); return }
         // Release A (AppsFlyer Organic) never asks a user to watch a rewarded creative for
-        // cash-out-connected actions. Episode unlock remains the explicit rewarded exception.
-        if (usesOrganicInterstitialIncentives() && placementId != "rv_episode_pass") {
+        // cash-out-connected actions. Episode unlock and wheel authorization require rewarded.
+        if (LuckyWheelAdAuthorizationPolicy.allowsOrganicInterstitial(placementId, usesOrganicInterstitialIncentives())) {
             requestOrganicInterstitialIncentive(
                 placementId = placementId,
                 targetId = targetId,
@@ -128,6 +152,12 @@ internal fun DramaAppActivity.requestRewardedAction(
         pauseForFullscreenAd()
         resumeAfterFullscreenAd = wasPlayingBeforeRewarded
         showFullscreenAdLoadingOverlay()
+        fun notifyWheelAdUnavailable(message: String) {
+            resumeAfterFullscreenAd = wasPlayingBeforeRewarded
+            resumeAfterFullscreenAdIfNeeded()
+            if (onAdUnavailable != null) onAdUnavailable.invoke(message)
+            else showRewardedUnavailableNotice(wasPlayingBeforeRewarded, message)
+        }
         fun settleVerifiedReward(checkpoint: PendingRewardedSettlement) {
             if (rewardSettlementStarted) return
             rewardSettlementStarted = true
@@ -156,6 +186,7 @@ internal fun DramaAppActivity.requestRewardedAction(
                         action = action,
                         onSettled = onSettled,
                         deferCashAnimation = deferCashAnimation,
+                        onSettlementUnavailable = wheelSettlementUnavailable,
                     )
                 } },
                 onFailure = { message -> runOnUiThread {
@@ -164,7 +195,8 @@ internal fun DramaAppActivity.requestRewardedAction(
                     if (deferCashAnimation) deferNextCashFlight = false
                     fullscreenAdInProgress = false
                     rewardSettlementInFlight = false
-                    if (onSettlementUnavailable != null) onSettlementUnavailable.invoke(message) else {
+                    val unavailable = wheelSettlementUnavailable ?: onSettlementUnavailable
+                    if (unavailable != null) unavailable.invoke(message) else {
                         episodeTransitionInProgress = false
                         resumeAfterFullscreenAdIfNeeded()
                         toast(t("reward_settlement_pending"))
@@ -191,6 +223,9 @@ internal fun DramaAppActivity.requestRewardedAction(
                 recordAdBehavior(behaviorInteraction, "AD_REWARD_VERIFIED")
                 if (checkpoint == null) {
                     logStatus("激励验证回调未能持久化，不能安全结算")
+                    // A click-out may prevent a close callback. Release only the wheel caller;
+                    // no authorization is granted without a durable verified checkpoint.
+                    if (isLuckyWheel) runOnUiThread { onAdUnavailable?.invoke(t("reward_settlement_pending")) }
                 } else {
                     verifiedRewardedSettlement.set(checkpoint)
                     runOnUiThread { settleVerifiedReward(checkpoint) }
@@ -215,7 +250,8 @@ internal fun DramaAppActivity.requestRewardedAction(
                         recordAdBehavior(behaviorInteraction, "AD_REWARD_UNVERIFIED")
                         logStatus("激励广告已关闭但未收到可验证奖励回调，无法追溯结算")
                         val message = t("reward_settlement_pending")
-                        if (onSettlementUnavailable != null) onSettlementUnavailable.invoke(message)
+                        if (isLuckyWheel) notifyWheelAdUnavailable(message)
+                        else if (onSettlementUnavailable != null) onSettlementUnavailable.invoke(message)
                         else showRewardedUnavailableNotice(
                             wasPlayingBeforeRewarded,
                             message,
@@ -229,7 +265,8 @@ internal fun DramaAppActivity.requestRewardedAction(
                     fullscreenAdInProgress = false
                     verifiedRewardedSettlement.get()?.let(::settleVerifiedReward) ?: run {
                         clearPreparedPendingRewardedSettlement(preparedRewardedSettlement.eventId)
-                        recordRewardedSkipThenMaybeShowInterstitial(
+                        if (isLuckyWheel) notifyWheelAdUnavailable(t("rewarded_not_completed"))
+                        else recordRewardedSkipThenMaybeShowInterstitial(
                             shouldResume = wasPlayingBeforeRewarded,
                             preserveEpisodeUnlockTransition = placementId == "rv_episode_pass",
                         )
@@ -243,7 +280,8 @@ internal fun DramaAppActivity.requestRewardedAction(
                     val message = t("ad_loading_failed") + " ${result.reason}"
                     verifiedRewardedSettlement.get()?.let(::settleVerifiedReward) ?: run {
                         clearPreparedPendingRewardedSettlement(preparedRewardedSettlement.eventId)
-                        if (fallbackToInterstitialWhenUnavailable) showRewardedFallbackInterstitial(wasPlayingBeforeRewarded, message, placementId, targetId, episodeIndex, onSettled, deferCashAnimation, onAdUnavailable)
+                        if (isLuckyWheel) notifyWheelAdUnavailable(message)
+                        else if (LuckyWheelAdAuthorizationPolicy.allowsRewardedFallback(placementId, fallbackToInterstitialWhenUnavailable)) showRewardedFallbackInterstitial(wasPlayingBeforeRewarded, message, placementId, targetId, episodeIndex, onSettled, deferCashAnimation, onAdUnavailable)
                         else if (onAdUnavailable != null) onAdUnavailable.invoke(message) else showRewardedUnavailableNotice(wasPlayingBeforeRewarded, message)
                     }
                 }
@@ -255,7 +293,8 @@ internal fun DramaAppActivity.requestRewardedAction(
                     val message = t("ad_loading_failed") + " (${result.code})"
                     verifiedRewardedSettlement.get()?.let(::settleVerifiedReward) ?: run {
                         clearPreparedPendingRewardedSettlement(preparedRewardedSettlement.eventId)
-                        if (fallbackToInterstitialWhenUnavailable) showRewardedFallbackInterstitial(wasPlayingBeforeRewarded, message, placementId, targetId, episodeIndex, onSettled, deferCashAnimation, onAdUnavailable)
+                        if (isLuckyWheel) notifyWheelAdUnavailable(message)
+                        else if (LuckyWheelAdAuthorizationPolicy.allowsRewardedFallback(placementId, fallbackToInterstitialWhenUnavailable)) showRewardedFallbackInterstitial(wasPlayingBeforeRewarded, message, placementId, targetId, episodeIndex, onSettled, deferCashAnimation, onAdUnavailable)
                         else if (onAdUnavailable != null) onAdUnavailable.invoke(message) else showRewardedUnavailableNotice(wasPlayingBeforeRewarded, message)
                     }
                 }
@@ -266,12 +305,16 @@ internal fun DramaAppActivity.requestRewardedAction(
 /** Replays a reward completion that TopOn confirmed before an external store/browser hand-off. */
 internal fun DramaAppActivity.retryPendingRewardedSettlement(
     onSettled: ((RewardsApiClient.RewardAction) -> Unit)? = null,
+    onSettlementUnavailable: ((String) -> Unit)? = null,
 ) {
     val checkpoint = readPendingRewardedSettlement() ?: run {
         releaseSettledRewardedTargetIfPossible()
         return
     }
-    if (!rewardsApi.isConfigured || rewardSettlementInFlight) return
+    if (!rewardsApi.isConfigured || rewardSettlementInFlight) {
+        onSettlementUnavailable?.invoke(t("reward_settlement_pending"))
+        return
+    }
     rewardSettlementInFlight = true
     logStatus("重试已完成广告奖励结算：${checkpoint.placementId}")
     rewardsApi.completeRewarded(
@@ -297,11 +340,13 @@ internal fun DramaAppActivity.retryPendingRewardedSettlement(
                 action = action,
                 onSettled = onSettled,
                 deferCashAnimation = true,
+                onSettlementUnavailable = onSettlementUnavailable,
             )
         } },
         onFailure = { message -> runOnUiThread {
             rewardSettlementInFlight = false
             logStatus("广告奖励重试仍未完成：$message")
+            onSettlementUnavailable?.invoke(message)
         } },
     )
 }
@@ -309,14 +354,38 @@ internal fun DramaAppActivity.retryPendingRewardedSettlement(
 private fun PendingRewardedSettlement.isEpisodeUnlockTarget(): Boolean =
     placementId == "rv_episode_pass" && !dramaId.isNullOrBlank() && episodeIndex != null
 
-/** Applies a server-confirmed action, retaining an unlock target until its original player consumes it. */
+/** Persist wheel authorization before clearing; episode unlocks keep their original target journal. */
 private fun DramaAppActivity.finishVerifiedRewardedSettlement(
     checkpoint: PendingRewardedSettlement,
     targetReleasePending: Boolean,
     action: RewardsApiClient.RewardAction,
     onSettled: ((RewardsApiClient.RewardAction) -> Unit)?,
     deferCashAnimation: Boolean,
+    onSettlementUnavailable: ((String) -> Unit)? = null,
 ) {
+    if (LuckyWheelAdAuthorizationPolicy.requiresRewardedCreative(checkpoint.placementId)) {
+        val authorizationPersisted = checkpoint.userId == anonymousInstallationId() &&
+            LuckyWheelAdAuthorizationPolicy.persistVerifiedAuthorization(
+                checkpoint = checkpoint,
+                action = action.action,
+                adEventId = action.adEventId,
+                persist = { referenceId, adEventId -> persistLuckyWheelAdAuthorization(referenceId, adEventId) },
+            )
+        if (!authorizationPersisted) {
+            // A retry with this same event remains server-idempotent. Never lose the verified
+            // creative just because a callback was lost, a receipt is wrong, or disk commit failed.
+            if (deferCashAnimation) deferNextCashFlight = false
+            logStatus("轮盘广告授权未能安全持久化，保留已验证广告检查点：${checkpoint.eventId}")
+            val message = t("reward_settlement_pending")
+            if (onSettlementUnavailable != null) onSettlementUnavailable.invoke(message)
+            else { resumeAfterFullscreenAdIfNeeded(); toast(message) }
+            return
+        }
+        clearPendingRewardedSettlement(checkpoint.eventId)
+        // Background retry only saves the authorization; the wheel owns querying/spinning it.
+        handleSettledRewardAction(action, onSettled ?: { resumeAfterFullscreenAdIfNeeded() }, deferCashAnimation)
+        return
+    }
     if (!targetReleasePending) {
         clearPendingRewardedSettlement(checkpoint.eventId)
         handleSettledRewardAction(action, onSettled, deferCashAnimation)

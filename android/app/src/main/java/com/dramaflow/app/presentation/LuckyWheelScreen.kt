@@ -49,7 +49,7 @@ internal fun DramaAppActivity.createLuckyWheelCard(snapshot: RewardsApiClient.Sn
 private fun DramaAppActivity.luckyWheelProgressCopy(wheel: RewardsApiClient.LuckyWheel): String = when {
     wheel.spinsUsed >= wheel.dailyLimit -> t("wheel_daily_done")
     wheel.requiresCheckin -> t("wheel_checkin_hint")
-    wheel.spinsAvailable > 0 -> t("wheel_free_hint")
+    wheel.spinsAvailable > 0 -> t("wheel_ad_hint")
     else -> t("wheel_watch_hint", wheel.episodesToNextSpin)
 }
 
@@ -96,59 +96,55 @@ internal fun DramaAppActivity.showLuckyWheelDialog() {
     }
     card.addView(receipt, matchParams())
     val pendingStore = getSharedPreferences("noveldrama_lucky_wheel", Context.MODE_PRIVATE)
-    val pendingKey = "pending:${anonymousInstallationId()}"
+    // Old free-spin UUIDs may already be complete; do not show an ad for their historical receipt.
+    val pendingKey = "pending_rewarded:${anonymousInstallationId()}"
     var processing = false
     var animator: ObjectAnimator? = null
-    val spinButton = createRocketRewardsAction(t("wheel_spin_free")) { }
+    val spinButton = createRocketRewardsAction(t("wheel_watch_ad_spin")) { }
+    fun hasVerifiedCheckpoint(referenceId: String?): Boolean = referenceId != null &&
+        readPendingRewardedSettlement()?.let {
+            it.userId == anonymousInstallationId() && it.placementId == "rv_lucky_wheel_spin" &&
+                it.targetId == referenceId && it.stage == RewardedSettlementStage.VERIFIED
+        } == true
     fun updateSpinButton() {
         val latest = rewardsSnapshot?.luckyWheel ?: initialWheel
-        val pending = pendingStore.contains(pendingKey)
+        val referenceId = pendingStore.getString(pendingKey, null)
+        val authorized = referenceId?.let { readLuckyWheelAdAuthorization(it) } != null
         spinButton.text = when {
             processing -> t("wheel_processing")
-            pending -> t("wheel_retry")
-            latest.spinsAvailable > 0 -> t("wheel_spin_free")
+            authorized || hasVerifiedCheckpoint(referenceId) -> t("wheel_retry")
+            latest.spinsAvailable > 0 -> t("wheel_watch_ad_spin")
             latest.requiresCheckin -> t("journey_checkin_action")
             else -> t("task_go_watch")
         }
         spinButton.isEnabled = !processing
         spinButton.alpha = if (processing) .6f else 1f
     }
-    spinButton.setOnClickListener {
-        if (processing || luckyWheelRequestInFlight) return@setOnClickListener
-        val latest = rewardsSnapshot?.luckyWheel ?: initialWheel
-        val pendingId = pendingStore.getString(pendingKey, null)
-        if (pendingId == null && latest.spinsAvailable <= 0) {
-            dialog.dismiss()
-            if (latest.requiresCheckin) {
-                openRewardJourney("wheel_checkin")
-                completeDailyCheckin(suppressStartupPrompt = true)
-            } else {
-                activeTab = DramaAppActivity.MainTab.HOME
-                showCatalog()
-            }
-            return@setOnClickListener
+    fun releaseBusy(message: String) {
+        luckyWheelRequestInFlight = false
+        processing = false
+        if (dialog.isShowing) {
+            receipt.text = message
+            updateSpinButton()
         }
-        val referenceId = pendingId ?: UUID.randomUUID().toString().also {
-            // Persist BEFORE the POST: a timeout, close or process restart reuses exactly this ID.
-            if (!pendingStore.edit().putString(pendingKey, it).commit()) {
-                toast(t("wheel_unavailable")); return@setOnClickListener
-            }
-        }
+    }
+    fun settleSpin(referenceId: String, adEventId: String) {
         processing = true
         luckyWheelRequestInFlight = true
-        receipt.text = t("wheel_processing")
         updateSpinButton()
-        recordUiAction("LUCKY_WHEEL_SPIN_REQUESTED", mapOf("retry" to (pendingId != null)))
-        rewardsApi.spinLuckyWheel(anonymousInstallationId(), referenceId, onSuccess = { result -> runOnUiThread {
+        receipt.text = t("wheel_processing")
+        recordUiAction("LUCKY_WHEEL_SPIN_REQUESTED", mapOf("retry" to true))
+        rewardsApi.spinLuckyWheel(anonymousInstallationId(), referenceId, adEventId, onSuccess = { result -> runOnUiThread {
             luckyWheelRequestInFlight = false
-            pendingStore.edit().remove(pendingKey).commit()
+            pendingStore.edit().remove(pendingKey)
+                .remove("authorized:${anonymousInstallationId()}:$referenceId").commit()
             if (isFinishing || isDestroyed) return@runOnUiThread
             applyRewardsSnapshot(result.snapshot)
             recordUiAction("LUCKY_WHEEL_SPIN_CONFIRMED", mapOf("prize_index" to result.prizeIndex, "duplicate" to result.duplicate))
             val reward = if (result.snapshot.wallet.cashMode) {
                 formatCurrencyAmount(result.snapshot.wallet, result.cashAdded, null, false)
             } else t("wheel_gems", result.gemsAdded)
-            if (!dialog.isShowing) { toast(t("wheel_result", reward)); return@runOnUiThread }
+            if (!dialog.isShowing) { processing = false; toast(t("wheel_result", reward)); return@runOnUiThread }
             status.text = t("wheel_available", result.snapshot.luckyWheel.spinsAvailable)
             val targetIndex = initialWheel.prizes.indexOfFirst { it.index == result.prizeIndex }
             if (targetIndex >= 0 && targetIndex < labels.size) {
@@ -169,20 +165,60 @@ internal fun DramaAppActivity.showLuckyWheelDialog() {
                 }
             } else {
                 // Unknown sector: honor the receipt without visually inventing an outcome.
-                processing = false
-                receipt.text = t("wheel_result", reward)
-                updateSpinButton()
+                releaseBusy(t("wheel_result", reward))
             }
         } }, onFailure = { _ -> runOnUiThread {
-            luckyWheelRequestInFlight = false
-            processing = false
             recordUiAction("LUCKY_WHEEL_SPIN_UNCONFIRMED")
-            if (dialog.isShowing) {
-                // A timeout is NOT proof the transaction failed. Keep the same idempotency ID.
-                receipt.text = t("wheel_retry_hint")
-                updateSpinButton()
-            }
+            // A timeout may be an already-successful transaction. Reuse both IDs, never another ad.
+            releaseBusy(t("wheel_retry_hint"))
         } })
+    }
+    spinButton.setOnClickListener {
+        if (processing || luckyWheelRequestInFlight) return@setOnClickListener
+        val latest = rewardsSnapshot?.luckyWheel ?: initialWheel
+        val pendingId = pendingStore.getString(pendingKey, null)
+        val authorization = pendingId?.let { readLuckyWheelAdAuthorization(it) }
+        if (authorization == null && !hasVerifiedCheckpoint(pendingId) && latest.spinsAvailable <= 0) {
+            dialog.dismiss()
+            if (latest.requiresCheckin) {
+                openRewardJourney("wheel_checkin")
+                completeDailyCheckin(suppressStartupPrompt = true)
+            } else {
+                activeTab = DramaAppActivity.MainTab.HOME
+                showCatalog()
+            }
+            return@setOnClickListener
+        }
+        val referenceId = pendingId ?: UUID.randomUUID().toString().also {
+            // Reserve BEFORE the ad: prepared is not rewarded, and a restart retains this target.
+            if (!pendingStore.edit().putString(pendingKey, it).commit()) {
+                toast(t("wheel_unavailable")); return@setOnClickListener
+            }
+        }
+        processing = true
+        luckyWheelRequestInFlight = true
+        updateSpinButton()
+        if (authorization != null) {
+            settleSpin(referenceId, authorization)
+        } else {
+            receipt.text = if (hasVerifiedCheckpoint(referenceId)) t("wheel_processing") else t("wheel_ad_wait")
+            recordUiAction("LUCKY_WHEEL_AD_REQUESTED")
+            requestRewardedAction(
+                placementId = "rv_lucky_wheel_spin", targetId = referenceId,
+                fallbackToInterstitialWhenUnavailable = false, deferCashAnimation = false,
+                onSettled = { action ->
+                    val adEventId = readLuckyWheelAdAuthorization(referenceId)
+                    if (action.action != "LUCKY_WHEEL_AUTH" || adEventId == null) {
+                        releaseBusy(t("wheel_ad_retry"))
+                    } else {
+                        recordUiAction("LUCKY_WHEEL_AD_AUTHORIZED")
+                        settleSpin(referenceId, adEventId)
+                    }
+                },
+                onSettlementUnavailable = { releaseBusy(t("wheel_ad_retry")) },
+                onAdUnavailable = { releaseBusy(t("wheel_ad_not_completed")) },
+            )
+        }
     }
     updateSpinButton()
     card.addView(spinButton, matchParams(top = 8))

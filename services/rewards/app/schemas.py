@@ -22,6 +22,7 @@ RewardedPlacement = Literal[
     "rv_episode_rewards_claim",
     "rv_episode_task_claim",
     "rv_crown_upgrade",
+    "rv_lucky_wheel_spin",
 ]
 InterstitialPlacement = Literal[
     "int_timer",
@@ -131,6 +132,7 @@ class LuckyWheelStatusRequest(BaseModel):
 
 class LuckyWheelSpinRequest(LuckyWheelStatusRequest):
     reference_id: UUID
+    ad_event_id: str = Field(min_length=8, max_length=160)
 
 
 class LuckyWheelPrize(BaseModel):
@@ -149,6 +151,7 @@ class LuckyWheelState(BaseModel):
     episodes_per_spin: Literal[3]
     episodes_to_next_spin: int = Field(ge=0, le=3)
     requires_checkin: Literal[False]
+    requires_rewarded_ad: Literal[True]
     prizes: list[LuckyWheelPrize] = Field(min_length=1, max_length=6)
 
 

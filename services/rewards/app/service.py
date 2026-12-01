@@ -26,7 +26,8 @@ CHECKIN_CYCLE_DAYS = 7
 
 LUCKY_WHEEL_DAILY_LIMIT = 5
 LUCKY_WHEEL_EPISODES_PER_SPIN = 3
-# (base internal reward units, probability in basis points). No stake or ad input.
+LUCKY_WHEEL_PLACEMENT = "rv_lucky_wheel_spin"
+# (base internal reward units, probability in basis points). No stake or balance debit.
 LUCKY_WHEEL_PRIZE_TIERS = (
     (50, 4000), (100, 3000), (200, 1800),
     (300, 800), (500, 300), (1000, 100),
@@ -34,12 +35,13 @@ LUCKY_WHEEL_PRIZE_TIERS = (
 
 
 def lucky_wheel_policy(policy: dict[str, Any]) -> dict[str, Any]:
-    """Fixed free-play rules; an unmigrated database fails closed."""
+    """Fixed ticket rules; databases without migration 054 fail closed."""
     return {
-        "enabled": bool(policy.get("lucky_wheel_enabled", False)),
+        "enabled": bool(policy.get("lucky_wheel_enabled", False)) and bool(policy.get("lucky_wheel_rewarded_ad_required", False)),
         "daily_limit": LUCKY_WHEEL_DAILY_LIMIT,
         "episodes_per_spin": LUCKY_WHEEL_EPISODES_PER_SPIN,
         "requires_checkin": False,
+        "requires_rewarded_ad": True,
     }
 
 
@@ -357,15 +359,24 @@ class RewardsService:
     ) -> dict[str, Any]:
         # TopOn SDK 已通过客户端完整观看回调；服务端在这里按 ad_event_id
         # 记账、结算并幂等去重。proof 仅保留接口兼容，不参与正式环境验签。
+        if placement_id == LUCKY_WHEEL_PLACEMENT:
+            target_id = self._lucky_wheel_reference(target_id)
         with self._transaction() as connection:
             self._ensure_user(connection, user_id)
+            if placement_id == LUCKY_WHEEL_PLACEMENT:
+                self._one(connection, "SELECT user_id FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
             business_date = self._business_date()
             existing = self._one(
                 connection,
-                "SELECT placement_id, result_payload FROM rewarded_ad_events WHERE ad_event_id = %s",
+                "SELECT user_id, placement_id, target_id, verification_method, result_payload FROM rewarded_ad_events WHERE ad_event_id = %s",
                 (ad_event_id,),
             )
             if existing:
+                # Neither another user nor another logical placement may borrow a wheel event.
+                if placement_id == LUCKY_WHEEL_PLACEMENT or existing["placement_id"] == LUCKY_WHEEL_PLACEMENT:
+                    if placement_id != LUCKY_WHEEL_PLACEMENT:
+                        raise ServiceError(2524, "轮盘广告授权与请求不匹配", 409)
+                    self._validate_lucky_wheel_ad_event(existing, user_id, target_id)
                 existing_result = existing["result_payload"]
                 if placement_id == "rv_episode_pass" and isinstance(existing_result, dict):
                     recorded_target = str(existing_result.get("episode_id") or target_id or "").strip()
@@ -466,7 +477,8 @@ class RewardsService:
                 result["gems_added"] = credited_units  # legacy API compatibility; never presented as Gems by v1.6.4.
                 result["cash_added"] = self._money(credited_micros, wallet_policy)
                 result["cash_added_usd_reference"] = self._usd_reference_money(credited_micros, wallet_policy)
-            achievements = self._award_achievements_if_due(connection, user_id, policy)
+            # Wheel completion authorizes only: no direct or Crown cash before the spin.
+            achievements = [] if placement_id == LUCKY_WHEEL_PLACEMENT else self._award_achievements_if_due(connection, user_id, policy)
             result["achievements_awarded"] = achievements
             # A Crown level may be reached by this completed rewarded ad. Fold that
             # cash into the same result so the client uses the standard receipt and
@@ -567,11 +579,56 @@ class RewardsService:
             self._one(connection, "SELECT user_id FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
             return {"snapshot": self._snapshot(connection, user_id)}
 
-    def spin_lucky_wheel(self, user_id: str, reference_id: str) -> dict[str, Any]:
+    @staticmethod
+    def _lucky_wheel_reference(reference_id: str | None) -> str:
         try:
-            reference_id = str(UUID(reference_id))
+            return str(UUID(reference_id))
         except (ValueError, TypeError, AttributeError):
             raise ServiceError(2523, "轮盘 reference_id 必须是客户端 UUID", 422) from None
+
+    def _validate_lucky_wheel_ad_event(self, event: dict[str, Any] | None, user_id: str, reference_id: str) -> None:
+        """Validate the existing client-callback ledger, not a new proof/SSV protocol."""
+        if not event or event.get("user_id") != user_id or event.get("placement_id") != LUCKY_WHEEL_PLACEMENT:
+            raise ServiceError(2524, "轮盘需要匹配的完整激励广告授权", 409)
+        try:
+            target = str(UUID(event.get("target_id")))
+        except (ValueError, TypeError, AttributeError):
+            raise ServiceError(2524, "轮盘广告授权目标无效", 409) from None
+        valid_methods = {"client_reward_callback"}
+        if self.settings.allow_debug_ad_proof:
+            valid_methods.add("debug_test_callback")
+        payload = event.get("result_payload")
+        if (target != reference_id or event.get("verification_method") not in valid_methods
+                or not isinstance(payload, dict) or payload.get("action") != "LUCKY_WHEEL_AUTH"
+                or payload.get("gems_added") != 0):
+            raise ServiceError(2524, "轮盘广告授权未确认或与请求不匹配", 409)
+
+    def _require_lucky_wheel_ticket(self, connection: psycopg.Connection[Any], user_id: str, business_date: date, policy: dict[str, Any]) -> int:
+        if not lucky_wheel_policy(policy)["enabled"]:
+            raise ServiceError(2520, "激励轮盘尚未启用或迁移未完成", 409)
+        counters = self._daily_counter(connection, user_id, business_date)
+        checkin = self._one(
+            connection, "SELECT 1 FROM checkins WHERE user_id = %s AND business_date = %s",
+            (user_id, business_date),
+        )
+        used = int(self._one(
+            connection,
+            "SELECT COUNT(*) AS count FROM lucky_wheel_spins WHERE user_id = %s AND business_date = %s",
+            (user_id, business_date),
+        )["count"])
+        if used >= LUCKY_WHEEL_DAILY_LIMIT:
+            raise ServiceError(2522, "今日轮盘次数已用完，请明天再来", 429)
+        if lucky_wheel_tickets(
+            checked_in=checkin is not None, episode_count=int(counters["episode_count"]),
+            spins_used=used, enabled=True,
+        )["spins_available"] <= 0:
+            raise ServiceError(2521, "暂无轮盘机会，签到或每完成3集当天有效观看可获得机会", 409)
+        return used
+
+    def spin_lucky_wheel(self, user_id: str, reference_id: str, ad_event_id: str) -> dict[str, Any]:
+        reference_id = self._lucky_wheel_reference(reference_id)
+        if not isinstance(ad_event_id, str) or not 8 <= len(ad_event_id) <= 160:
+            raise ServiceError(2524, "轮盘需要完整激励广告授权 ad_event_id", 422)
         with self._transaction() as connection:
             self._ensure_user(connection, user_id)
             # Same-user requests must serialize BEFORE reading receipts or the daily quota.
@@ -579,7 +636,7 @@ class RewardsService:
             business_date = self._business_date()
             policy = self._policy(connection)
             if "lucky_wheel_enabled" not in policy:
-                raise ServiceError(2520, "免费轮盘尚未启用", 409)
+                raise ServiceError(2520, "激励轮盘尚未启用", 409)
             existing = self._one(
                 connection,
                 "SELECT result_payload FROM lucky_wheel_spins WHERE user_id = %s AND reference_id = %s::uuid",
@@ -590,27 +647,18 @@ class RewardsService:
                 result = dict(existing["result_payload"])
                 result["duplicate"] = True
                 return {"snapshot": self._snapshot(connection, user_id, business_date), "result": result}
-            if not lucky_wheel_policy(policy)["enabled"]:
-                raise ServiceError(2520, "免费轮盘当前未启用", 409)
-            counters = self._daily_counter(connection, user_id, business_date)
-            checkin = self._one(
-                connection, "SELECT 1 FROM checkins WHERE user_id = %s AND business_date = %s",
-                (user_id, business_date),
-            )
-            used = int(self._one(
+            used = self._require_lucky_wheel_ticket(connection, user_id, business_date, policy)
+            event = self._one(
                 connection,
-                "SELECT COUNT(*) AS count FROM lucky_wheel_spins WHERE user_id = %s AND business_date = %s",
-                (user_id, business_date),
-            )["count"])
-            tickets = lucky_wheel_tickets(
-                checked_in=checkin is not None, episode_count=int(counters["episode_count"]),
-                spins_used=used, enabled=True,
+                """SELECT user_id, placement_id, target_id, verification_method, result_payload
+                   FROM rewarded_ad_events WHERE ad_event_id = %s FOR UPDATE""",
+                (ad_event_id,),
             )
-            if used >= LUCKY_WHEEL_DAILY_LIMIT:
-                raise ServiceError(2522, "今日免费轮盘次数已用完，请明天再来", 429)
-            if tickets["spins_available"] <= 0:
-                raise ServiceError(2521, "暂无免费轮盘机会，每完成3集当天有效观看可获得1次", 409)
-            # OS-backed cryptographic RNG; no client seed, stake, ad event or charge.
+            self._validate_lucky_wheel_ad_event(event, user_id, reference_id)
+            consumed = self._one(connection, "SELECT 1 FROM lucky_wheel_spins WHERE ad_event_id = %s", (ad_event_id,))
+            if consumed:
+                raise ServiceError(2525, "该激励广告已用于轮盘，请重新完整观看广告", 409)
+            # OS-backed cryptographic RNG; the ad grants a spin, never changes odds or charges a stake.
             prize = lucky_wheel_prize_for_ticket(secrets.randbelow(10_000))
             wallet_policy = self._wallet_policy(connection, user_id)
             credited = self._credit_gems(
@@ -627,11 +675,11 @@ class RewardsService:
                 connection,
                 """INSERT INTO lucky_wheel_spins
                    (user_id, reference_id, business_date, spin_number, prize_index,
-                    base_reward_gems, gems_added, cash_added_micros, currency_code, result_payload)
-                   VALUES (%s, %s::uuid, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)""",
+                    base_reward_gems, gems_added, cash_added_micros, currency_code, result_payload, ad_event_id)
+                   VALUES (%s, %s::uuid, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)""",
                 (user_id, reference_id, business_date, used + 1, prize["index"],
                  prize["base_reward_gems"], credited, cash_micros,
-                 wallet_policy["currency_code"], self._json(result)),
+                 wallet_policy["currency_code"], self._json(result), ad_event_id),
             )
             return {"snapshot": self._snapshot(connection, user_id, business_date), "result": result}
 
@@ -2685,6 +2733,8 @@ class RewardsService:
         The existing fallback ledger is shared with A-surface incentive displays
         so all non-rewarded verification remains in one one-time grant ledger.
         """
+        if original_placement_id == LUCKY_WHEEL_PLACEMENT:
+            raise ServiceError(2524, "轮盘必须完整观看激励广告，不支持插屏替代", 409)
         with self._transaction() as connection:
             self._ensure_user(connection, user_id)
             business_date = self._business_date()
@@ -3194,6 +3244,18 @@ class RewardsService:
         episode_index: int | None,
         policy: dict[str, Any],
     ) -> dict[str, Any]:
+        if placement_id == LUCKY_WHEEL_PLACEMENT:
+            reference_id = self._lucky_wheel_reference(target_id)
+            self._one(connection, "SELECT user_id FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            self._require_lucky_wheel_ticket(connection, user_id, business_date, policy)
+            existing = self._one(
+                connection, "SELECT result_payload FROM lucky_wheel_spins WHERE user_id = %s AND reference_id = %s::uuid",
+                (user_id, reference_id),
+            )
+            if existing:
+                raise ServiceError(2525, "该轮盘请求已完成，请读取原回执", 409)
+            return {"action": "LUCKY_WHEEL_AUTH", "gems_added": 0}
+
         if placement_id == "rv_welcome_bonus":
             welcome = self._one(
                 connection,
@@ -3457,6 +3519,11 @@ class RewardsService:
     ) -> int | None:
         policy = self._policy(connection)
         action = payload["action"]
+        if placement_id == LUCKY_WHEEL_PLACEMENT:
+            # Authorization only. The spin endpoint is the sole wheel settlement path.
+            if action != "LUCKY_WHEEL_AUTH" or payload.get("gems_added") != 0:
+                raise ServiceError(2524, "轮盘广告授权载荷无效", 409)
+            return 0
         if action == "EPISODE_PASS":
             # 广告只授予内容通行权益；观看完成后才会形成独立的待领取宝石。
             # Keep the entitlement server-side so a process restart cannot relock paid views.

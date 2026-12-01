@@ -34,7 +34,7 @@ private fun DramaAppActivity.rewardJourneyActionLabel(action: RewardJourneyActio
     RewardJourneyAction.WELCOME -> "watch_ad_claim"
     RewardJourneyAction.STARTER -> "claim_short"
     RewardJourneyAction.PIGGY -> "watch_ad_claim"
-    RewardJourneyAction.WHEEL -> "wheel_spin_free"
+    RewardJourneyAction.WHEEL -> "wheel_watch_ad_spin"
     RewardJourneyAction.WATCH -> "task_go_watch"
 })
 

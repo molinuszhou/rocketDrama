@@ -158,10 +158,11 @@ async def require_user_session(request: Request, call_next):
     """Bind anonymous user APIs to a server-signed token instead of trusting a UID alone."""
     path = request.url.path
     session_protocol_requested = request.headers.get("x-rewards-session") == "v1"
-    # Free financial rewards never inherit the legacy opt-out for older clients.
+    # Wheel authorization and settlement never inherit the legacy session opt-out.
     wheel_path = path.rstrip("/") in {"/v2/lucky-wheel/status", "/v2/lucky-wheel/spin"}
+    complete_path = path.rstrip("/") == "/v2/ads/rewarded/complete"
     needs_session = settings.require_user_session or session_protocol_requested or wheel_path
-    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/v2/") and needs_session:
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and path.startswith("/v2/") and (needs_session or complete_path):
         exempt = {"/v2/bootstrap"}
         if not path.startswith("/v2/admin/") and path not in exempt:
             body = await request.body()
@@ -171,6 +172,10 @@ async def require_user_session(request: Request, call_next):
                 return JSONResponse(status_code=400, content={"code": 1000, "msg": "请求体格式无效"})
             if not isinstance(payload, dict):
                 return JSONResponse(status_code=400, content={"code": 1000, "msg": "请求体必须是JSON对象"})
+            needs_session = needs_session or (complete_path and payload.get("placement_id") == "rv_lucky_wheel_spin")
+            request._body = body
+            if not needs_session:
+                return await call_next(request)
             identity = payload.get("user_uid") if path == "/v2/operations/reporting-delivery-events" else payload.get("user_id")
             if not isinstance(identity, str) or not identity.strip():
                 return JSONResponse(status_code=401, content={"code": 1904, "msg": "缺少用户会话身份"})
@@ -354,7 +359,7 @@ def lucky_wheel_status(payload: LuckyWheelStatusRequest) -> dict:
 
 @app.post("/v2/lucky-wheel/spin", response_model=LuckyWheelSpinEnvelope)
 def lucky_wheel_spin(payload: LuckyWheelSpinRequest) -> dict:
-    return {"code": 0, "data": service.spin_lucky_wheel(payload.user_id, str(payload.reference_id))}
+    return {"code": 0, "data": service.spin_lucky_wheel(payload.user_id, str(payload.reference_id), payload.ad_event_id)}
 
 
 @app.post("/v2/welcome/claim", response_model=ApiEnvelope)

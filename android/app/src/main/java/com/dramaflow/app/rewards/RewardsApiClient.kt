@@ -347,6 +347,7 @@ class RewardsApiClient(
         val episodesPerSpin: Int = 3,
         val episodesToNextSpin: Int = 0,
         val requiresCheckin: Boolean = false,
+        val requiresRewardedAd: Boolean = true,
         val prizes: List<LuckyWheelPrize> = emptyList(),
     )
 
@@ -519,11 +520,12 @@ class RewardsApiClient(
     fun spinLuckyWheel(
         userId: String,
         referenceId: String,
+        adEventId: String,
         onSuccess: (LuckyWheelResult) -> Unit,
         onFailure: (String) -> Unit,
     ) = post(
         "/v2/lucky-wheel/spin",
-        JSONObject().put("user_id", userId).put("reference_id", referenceId),
+        JSONObject().put("user_id", userId).put("reference_id", referenceId).put("ad_event_id", adEventId),
         { data ->
             val result = data.getJSONObject("result")
             onSuccess(LuckyWheelResult(
@@ -1130,7 +1132,7 @@ class RewardsApiClient(
     }
 
     private fun parseLuckyWheel(json: JSONObject?): LuckyWheel {
-        if (json == null || !json.optBoolean("enabled")) return LuckyWheel()
+        if (json == null || !json.optBoolean("enabled") || !json.optBoolean("requires_rewarded_ad")) return LuckyWheel()
         val array = json.optJSONArray("prizes") ?: return LuckyWheel()
         val prizes = buildList {
             for (index in 0 until array.length()) {
@@ -1151,6 +1153,7 @@ class RewardsApiClient(
             episodesPerSpin = json.optInt("episodes_per_spin", 3).coerceAtLeast(1),
             episodesToNextSpin = json.optInt("episodes_to_next_spin").coerceAtLeast(0),
             requiresCheckin = json.optBoolean("requires_checkin"),
+            requiresRewardedAd = true,
             prizes = prizes,
         )
     }
