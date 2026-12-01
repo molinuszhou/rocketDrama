@@ -178,6 +178,7 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     }
 
     if (previewOnly) {
+        attachRocketDiscoverPreviewAssetHeader(container)
         // The title, synopsis and episode entry float over the lower edge of the provider video;
         // their translucent gradient protects readability without reducing video height.
         root.addView(

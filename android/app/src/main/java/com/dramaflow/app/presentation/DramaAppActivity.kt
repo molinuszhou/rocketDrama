@@ -850,19 +850,20 @@ class DramaAppActivity : FragmentActivity() {
         catalogPage = page
         root.removeAllViews()
         root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // Home reserves 64dp brand toolbar + 48dp categories, matching scrollPage.
+        // Both browse tabs show the same 120dp total-balance header. Theater's 48dp
+        // category rail follows it, matching scrollPage's 176dp content reservation.
         // The rewards page owns its white header; never overlay the old dark asset bar.
         rewardsStickyAssetHeader = null
         if (activeTab == MainTab.HOME) {
-            root.addView(createRocketHomeHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64), Gravity.TOP))
+            root.addView(createRocketHomeHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP), Gravity.TOP))
         } else if (activeTab != MainTab.TASKS) {
-            root.addView(createPersistentAssetHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120), Gravity.TOP))
+            root.addView(createPersistentAssetHeader(includeSearch = activeTab == MainTab.DISCOVER), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP), Gravity.TOP))
         }
         if (activeTab == MainTab.HOME) {
             root.addView(
                 createHomeBrowseControls(),
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48), Gravity.TOP).apply {
-                    topMargin = dp(64)
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.CATEGORIES_HEIGHT_DP), Gravity.TOP).apply {
+                    topMargin = dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP)
                 },
             )
         }

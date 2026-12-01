@@ -71,12 +71,12 @@ internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false
         val iconBubble = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(COLOR_ACCENT)
+                setColor(0xFFE8FFF6.toInt())
             }
             addView(ImageView(this@createFloatingRewardWheel).apply {
-                // Lime coin + charcoal piggy reads clearly against both posters and video.
-                setImageResource(R.drawable.ic_rocket_piggy)
-                imageTintList = ColorStateList.valueOf(COLOR_INK)
+                // A full-colour banknote stack is readable against both posters and video.
+                setImageResource(R.drawable.ic_rocket_banknote)
+                imageTintList = null
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setPadding(dp(6), dp(6), dp(6), dp(6))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -102,7 +102,7 @@ internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(if (compact) 23 else 26).toFloat()
                 setColor(0xF215171C.toInt())
-                setStroke(dp(1), 0x66D7F75B)
+                setStroke(dp(1), 0x665DE0BE)
             }
             elevation = dp(6).toFloat()
             isClickable = true

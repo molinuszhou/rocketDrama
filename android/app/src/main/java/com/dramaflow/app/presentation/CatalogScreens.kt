@@ -334,13 +334,13 @@ internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).app
     }
 
 internal fun DramaAppActivity.scrollPage(build: (LinearLayout) -> Unit): View {
-        // Home: 64dp brand toolbar + 48dp categories + 8dp breathing room. The extra
-        // 8dp keeps the carousel from touching the selected-tab underline.
-        // Other pages retain their asset header; rewards start at the top.
+        // Theater: shared 120dp wallet + 48dp categories + 8dp breathing room.
+        // Home/Profile keep 128dp; rewards start at the top. The real provider
+        // preview has its own container reservation, not this ScrollView's padding.
         val topInset = when (activeTab) {
-            MainTab.HOME -> 120
+            MainTab.HOME -> RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = true)
             MainTab.TASKS -> 0
-            else -> 128
+            else -> RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false)
         }
         // The floating savings capsule sits above the tab bar on 剧场/我的; reserve enough
         // bottom room so the last row can scroll clear of it.
@@ -536,6 +536,12 @@ internal fun DramaAppActivity.createSearchPrompt(): View = LinearLayout(this).ap
 
 internal fun DramaAppActivity.showSearchPage() {
         recordUiAction("SEARCH_OPENED")
+        // Match tab navigation: the provider preview must not outlive its view container.
+        if (sdkDiscoverPreviewActive) {
+            releasePlayer()
+            dismissSdkDramaPlayerIfShown()
+            discoverPreviewPresented = false
+        }
         playerShown = false
         withdrawalPageShown = false
         gemBalanceAnchor = null; gemBalanceLabel = null; cashBalanceLabel = null

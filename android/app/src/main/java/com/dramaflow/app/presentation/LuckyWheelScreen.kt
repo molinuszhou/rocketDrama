@@ -26,24 +26,63 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/** The wheel itself is visible and tappable; entering the page never launches an ad. */
 internal fun DramaAppActivity.createLuckyWheelCard(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     setPadding(dp(16), dp(16), dp(16), dp(16))
-    background = rocketRewardCardDrawable(20)
+    background = android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+        intArrayOf(0xFFE8FFF6.toInt(), 0xFFFFFAEF.toInt()),
+    ).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), 0xFFC6EBDD.toInt()) }
     addView(createRocketRewardsCardHeader(t("wheel_title"), R.drawable.ic_rocket_gift), matchParams())
+    val labels = snapshot.luckyWheel.prizes.map { formatCurrencyAmount(snapshot.wallet, it.rewardCash, null, false) }
+    val preview = LuckyWheelView(this@createLuckyWheelCard, labels, showLabels = false).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        contentDescription = t("wheel_preview_action")
+        isClickable = true; isFocusable = true
+        setOnClickListener { showLuckyWheelDialog() }
+    }
+    val narrow = resources.configuration.screenWidthDp < 380 || resources.configuration.fontScale > 1.2f
+    val featureRow = LinearLayout(this@createLuckyWheelCard).apply {
+        orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    val diameter = dp(RewardVisualPalette.wheelDiameterDp(resources.configuration.screenWidthDp.toFloat(), true))
+    featureRow.addView(preview, LinearLayout.LayoutParams(diameter, diameter).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+    })
+    val copy = LinearLayout(this@createLuckyWheelCard).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(TextView(this@createLuckyWheelCard).apply {
+            text = t("wheel_available", snapshot.luckyWheel.spinsAvailable)
+            textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_INK)
+        }, matchParams())
+        val largest = snapshot.luckyWheel.prizes.maxByOrNull { it.rewardCash.toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO }
+        if (largest != null) addView(TextView(this@createLuckyWheelCard).apply {
+            text = t("wheel_preview_reward", formatCurrencyAmount(snapshot.wallet, largest.rewardCash, null, false))
+            textSize = 13f; setTextColor(RewardVisualPalette.DEEP_TEAL)
+            setPadding(0, dp(7), 0, dp(7))
+        }, matchParams())
+        addView(TextView(this@createLuckyWheelCard).apply {
+            text = luckyWheelProgressCopy(snapshot.luckyWheel)
+            textSize = 12f; setTextColor(COLOR_REWARD_MUTED)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }, matchParams())
+    }
+    featureRow.addView(copy, if (narrow) matchParams(top = 4) else
+        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
+    addView(featureRow, matchParams(top = 8, bottom = 8))
+    val canSpin = snapshot.luckyWheel.spinsAvailable > 0
+    addView(createRocketRewardsAction(if (canSpin) t("wheel_watch_ad_spin") else t("wheel_open")) {
+        // startAd is opt-in from the explicit watch-ad CTA, never from page render or wheel artwork.
+        showLuckyWheelDialog(startAd = canSpin && rewardsSnapshot?.luckyWheel?.spinsAvailable?.let { it > 0 } == true)
+    }, matchParams(top = 4))
     addView(TextView(this@createLuckyWheelCard).apply {
-        text = t("wheel_available", snapshot.luckyWheel.spinsAvailable)
-        textSize = 24f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(COLOR_INK)
-        setPadding(0, dp(8), 0, dp(4))
+        text = t("wheel_preview_action"); textSize = 11f; gravity = Gravity.CENTER
+        setTextColor(COLOR_REWARD_MUTED); minimumHeight = dp(44)
+        isClickable = true; isFocusable = true
+        setOnClickListener { showLuckyWheelDialog() }
     }, matchParams())
-    addView(TextView(this@createLuckyWheelCard).apply {
-        text = luckyWheelProgressCopy(snapshot.luckyWheel)
-        textSize = 12f
-        setTextColor(COLOR_REWARD_MUTED)
-    }, matchParams())
-    addView(createRocketRewardsAction(t("wheel_open")) { showLuckyWheelDialog() }, matchParams(top = 12))
 }
 
 private fun DramaAppActivity.luckyWheelProgressCopy(wheel: RewardsApiClient.LuckyWheel): String = when {
@@ -54,7 +93,7 @@ private fun DramaAppActivity.luckyWheelProgressCopy(wheel: RewardsApiClient.Luck
 }
 
 /** Only a confirmed server result chooses the landing sector and updates the wallet. */
-internal fun DramaAppActivity.showLuckyWheelDialog() {
+internal fun DramaAppActivity.showLuckyWheelDialog(startAd: Boolean = false) {
     val snapshot = rewardsSnapshot ?: return
     val initialWheel = snapshot.luckyWheel
     if (!initialWheel.enabled) { toast(t("wheel_unavailable")); return }
@@ -64,7 +103,10 @@ internal fun DramaAppActivity.showLuckyWheelDialog() {
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(18), dp(18), dp(14))
-        background = roundedDrawable(COLOR_BACKGROUND, 24)
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFF173F36.toInt(), COLOR_BACKGROUND),
+        ).apply { cornerRadius = dp(24).toFloat() }
     }
     fun bodyText(value: String, size: Float = 12f, primary: Boolean = false): TextView = TextView(this).apply {
         text = value
@@ -255,41 +297,79 @@ internal fun DramaAppActivity.showLuckyWheelDialog() {
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         setLayout((resources.displayMetrics.widthPixels * .90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
+    if (startAd && initialWheel.spinsAvailable > 0) spinButton.performClick()
 }
 
-private class LuckyWheelView(context: Context, private val labels: List<String>) : View(context) {
+private class LuckyWheelView(
+    context: Context,
+    private val labels: List<String>,
+    private val showLabels: Boolean = true,
+) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (labels.isEmpty()) return
+        val density = resources.displayMetrics.density
         val cx = width / 2f
         val cy = height / 2f
-        val radius = min(width, height) / 2f - resources.displayMetrics.density * 8
+        val radius = min(width, height) / 2f - density * 10
+        if (radius <= 0) return
         val bounds = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
         val sector = 360f / labels.size
+        paint.style = Paint.Style.FILL
+        paint.color = RewardVisualPalette.GOLD
+        canvas.drawCircle(cx, cy, radius + density * 7, paint)
+        paint.color = RewardVisualPalette.DEEP_TEAL
+        canvas.drawCircle(cx, cy, radius + density * 3, paint)
         labels.forEachIndexed { index, label ->
             paint.style = Paint.Style.FILL
-            paint.color = if (index % 2 == 0) COLOR_ACCENT else 0xFFB2CB55.toInt()
+            paint.color = RewardVisualPalette.wheelSectorColor(index)
             canvas.drawArc(bounds, -90f + index * sector, sector, true, paint)
-            val angle = Math.toRadians((-90f + (index + .5f) * sector).toDouble())
-            val x = cx + cos(angle).toFloat() * radius * .66f
-            val y = cy + sin(angle).toFloat() * radius * .66f
-            paint.color = COLOR_INK
-            paint.typeface = Typeface.DEFAULT_BOLD
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
-                13f, resources.displayMetrics)
-            val available = radius * .60f
-            if (paint.measureText(label) > available) paint.textSize *= available / paint.measureText(label)
-            canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2f, paint)
+            if (showLabels) {
+                val angle = Math.toRadians((-90f + (index + .5f) * sector).toDouble())
+                val x = cx + cos(angle).toFloat() * radius * .65f
+                val y = cy + sin(angle).toFloat() * radius * .65f
+                paint.color = RewardVisualPalette.INK
+                paint.typeface = Typeface.DEFAULT_BOLD
+                paint.textAlign = Paint.Align.CENTER
+                paint.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                    13f, resources.displayMetrics)
+                val available = radius * .66f
+                if (paint.measureText(label) > available) paint.textSize *= available / paint.measureText(label)
+                canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2f, paint)
+            }
+            val edgeAngle = Math.toRadians((-90f + index * sector).toDouble())
+            paint.color = 0xAAFFFFFF.toInt(); paint.strokeWidth = density
+            canvas.drawLine(cx, cy, cx + cos(edgeAngle).toFloat() * radius,
+                cy + sin(edgeAngle).toFloat() * radius, paint)
         }
-        paint.color = COLOR_BACKGROUND
-        canvas.drawCircle(cx, cy, radius * .23f, paint)
-        paint.color = COLOR_ACCENT
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = resources.displayMetrics.density * 2
-        canvas.drawCircle(cx, cy, radius, paint)
-        paint.style = Paint.Style.FILL
+        // Fixed, non-blinking rim lights add colour without triggering motion or new rewards.
+        repeat(24) { index ->
+            val angle = Math.toRadians(index * 15.0)
+            paint.color = if (index % 2 == 0) RewardVisualPalette.CREAM else RewardVisualPalette.CORAL
+            canvas.drawCircle(cx + cos(angle).toFloat() * (radius + density * 5),
+                cy + sin(angle).toFloat() * (radius + density * 5), density * 1.6f, paint)
+        }
+        paint.color = RewardVisualPalette.DEEP_TEAL
+        canvas.drawCircle(cx, cy, radius * .26f, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = density * 2
+        paint.color = RewardVisualPalette.GOLD
+        canvas.drawCircle(cx, cy, radius * .26f, paint)
+        paint.style = Paint.Style.FILL; paint.color = RewardVisualPalette.MINT
+        canvas.drawRoundRect(RectF(cx - radius * .17f, cy - radius * .10f,
+            cx + radius * .17f, cy + radius * .10f), density * 2, density * 2, paint)
+        paint.color = RewardVisualPalette.DEEP_TEAL
+        canvas.drawCircle(cx, cy, radius * .055f, paint)
+        // Preview pointer belongs to the artwork; the full wheel uses its non-rotating host pointer.
+        if (!showLabels) {
+            val pointer = android.graphics.Path().apply {
+                moveTo(cx - density * 7, cy - radius - density * 9)
+                lineTo(cx + density * 7, cy - radius - density * 9)
+                lineTo(cx, cy - radius + density * 9); close()
+            }
+            paint.color = RewardVisualPalette.DEEP_TEAL
+            canvas.drawPath(pointer, paint)
+        }
     }
 }

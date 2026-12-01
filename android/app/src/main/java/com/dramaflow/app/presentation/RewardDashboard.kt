@@ -78,15 +78,15 @@ internal fun DramaAppActivity.createTasksPage(): View {
         if (snapshot == null) {
             content.addView(createInlineNotice(t("ledger_note")), matchParams(bottom = 12))
         } else if (!rocketRewardsShowProgress) {
-            content.addView(createRewardJourneyCard(snapshot), matchParams(bottom = 12))
-            content.addView(createDailyBenefitsPanel(snapshot), matchParams(bottom = 12))
             if (snapshot.welcome.available) {
                 content.addView(createRocketRewardsWelcomeCard(snapshot), matchParams(bottom = 12))
             }
             if (snapshot.starterQuest.available) {
                 content.addView(createRocketRewardsStarterQuestCard(snapshot), matchParams(bottom = 12))
             }
+            content.addView(createDailyBenefitsPanel(snapshot), matchParams(bottom = 12))
             content.addView(createRocketRewardsTaskPair(snapshot), matchParams(bottom = 12))
+            content.addView(createRewardJourneyCard(snapshot), matchParams(bottom = 12))
             if (snapshot.luckyWheel.enabled) {
                 content.addView(createLuckyWheelCard(snapshot), matchParams(bottom = 12))
             }
@@ -141,10 +141,10 @@ internal fun DramaAppActivity.refreshCrownRoadPanelInPlace(): Boolean {
     return true
 }
 
-/** Plain white balance hierarchy; all wallet taps resolve the latest confirmed snapshot. */
+/** A savings-led balance hero; wallet taps still resolve the latest confirmed snapshot. */
 internal fun DramaAppActivity.createRewardsHeroHeader(snapshot: RewardsApiClient.Snapshot?): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(4), dp(18), dp(4), dp(18))
+    setPadding(0, dp(18), 0, dp(18))
     addView(LinearLayout(this@createRewardsHeroHeader).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(TextView(this@createRewardsHeroHeader).apply {
@@ -161,46 +161,59 @@ internal fun DramaAppActivity.createRewardsHeroHeader(snapshot: RewardsApiClient
             setOnClickListener { openRocketRewardsWallet() }
             cashBalanceAnchor = this
         }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(10) })
-    }, matchParams(bottom = 20))
-    addView(TextView(this@createRewardsHeroHeader).apply {
-        text = t("wallet_total_label"); textSize = 13f; setTextColor(COLOR_REWARD_MUTED)
-    })
+    }, matchParams(bottom = 14))
     val wallet = snapshot?.wallet
-    val balanceRow = LinearLayout(this@createRewardsHeroHeader).apply {
-        orientation = if (rocketRewardsUseSingleColumn()) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
-    val amount = TextView(this@createRewardsHeroHeader).apply {
-        text = wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
-        textSize = 38f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_INK)
-        // Wrapping is preferable to shrinking accessibility text or truncating a real balance.
-        setPadding(0, dp(3), 0, dp(2))
-        isClickable = true; isFocusable = true
-        setOnClickListener { openRocketRewardsWallet() }
-    }
-    cashBalanceLabel = amount
-    rewardHeroCashBalanceLabel = amount
-    balanceRow.addView(amount, if (balanceRow.orientation == LinearLayout.HORIZONTAL) {
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-    } else matchParams())
-    balanceRow.addView(TextView(this@createRewardsHeroHeader).apply {
-        text = "${t("wallet")} ›"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(COLOR_REWARD_ICON); minimumHeight = dp(44)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(10), dp(8), 0, dp(8))
-        isClickable = true; isFocusable = true
-        setOnClickListener { openRocketRewardsWallet() }
-    }, if (balanceRow.orientation == LinearLayout.HORIZONTAL) {
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, .55f)
-    } else matchParams())
-    addView(balanceRow, matchParams())
-    val available = TextView(this@createRewardsHeroHeader).apply {
-        text = t("wallet_available_inline", wallet?.let { formatCurrencyAmount(it, it.availableBalance, it.availableBalanceUsdReference, includeUsdReference = false) } ?: "—")
-        textSize = 13f; setTextColor(COLOR_REWARD_MUTED)
-        setPadding(0, dp(3), 0, 0)
-    }
-    rewardHeroAvailableBalanceLabel = available
-    addView(available, matchParams())
+    addView(LinearLayout(this@createRewardsHeroHeader).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(18), dp(18), dp(14))
+        background = rewardVisualSurface(0xFFD7F7EB.toInt(), 0xFFEDF9F3.toInt(), 0xFFC0E9DA.toInt())
+        addView(TextView(this@createRewardsHeroHeader).apply {
+            text = t("wallet_total_label"); textSize = 13f
+            setTextColor(0xFF15594D.toInt())
+        }, matchParams())
+        val balanceRow = LinearLayout(this@createRewardsHeroHeader).apply {
+            orientation = if (rocketRewardsUseSingleColumn()) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val amount = TextView(this@createRewardsHeroHeader).apply {
+            text = wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
+            textSize = 42f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_INK)
+            // Never shrink or truncate a real balance; large fonts switch to a vertical row.
+            minimumHeight = dp(56)
+            setPadding(0, dp(8), 0, dp(8))
+            isClickable = true; isFocusable = true
+            setOnClickListener { openRocketRewardsWallet() }
+        }
+        cashBalanceLabel = amount
+        rewardHeroCashBalanceLabel = amount
+        balanceRow.addView(amount, if (balanceRow.orientation == LinearLayout.HORIZONTAL) {
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        } else matchParams())
+        balanceRow.addView(createRewardVisualBanknote(64), LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+            if (balanceRow.orientation == LinearLayout.HORIZONTAL) marginStart = dp(8)
+        })
+        addView(balanceRow, matchParams())
+        val available = TextView(this@createRewardsHeroHeader).apply {
+            text = t("wallet_available_inline", wallet?.let { formatCurrencyAmount(it, it.availableBalance, it.availableBalanceUsdReference, includeUsdReference = false) } ?: "—")
+            textSize = 13f; setTextColor(0xFF15594D.toInt())
+            setPadding(0, dp(4), 0, dp(6))
+        }
+        rewardHeroAvailableBalanceLabel = available
+        addView(available, matchParams())
+        addView(TextView(this@createRewardsHeroHeader).apply {
+            text = t("journey_entry_title")
+            textSize = 12f; setTextColor(COLOR_REWARD_MUTED)
+            setPadding(0, dp(4), 0, dp(4))
+        }, matchParams())
+        addView(TextView(this@createRewardsHeroHeader).apply {
+            text = "${t("wallet")} ›"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF15594D.toInt()); minimumHeight = dp(44)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(8))
+            isClickable = true; isFocusable = true
+            setOnClickListener { openRocketRewardsWallet() }
+        }, matchParams())
+    }, matchParams())
 }
 
 internal fun DramaAppActivity.createRewardBalance(
@@ -258,7 +271,7 @@ internal fun DramaAppActivity.createRewardBalance(
 internal fun DramaAppActivity.createEpisodeTaskLine(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     setPadding(dp(16), dp(16), dp(16), dp(15))
-    background = rocketRewardCardDrawable(22)
+    background = rewardVisualSurface(0xFFEAF6FB.toInt(), 0xFFF6FBFD.toInt(), 0xFFD9EAF0.toInt())
     addView(TextView(this@createEpisodeTaskLine).apply {
         text = t("reward_tasks_title")
         textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_INK)
@@ -279,13 +292,23 @@ internal fun DramaAppActivity.createEpisodeTaskLine(snapshot: RewardsApiClient.S
     tasks.forEachIndexed { index, task ->
         val reached = task.status == "CLAIMED" || task.status == "CLAIMABLE"
         track.addView(TextView(this@createEpisodeTaskLine).apply {
-            text = task.target.toString(); textSize = 11f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            text = when (task.status) {
+                "CLAIMABLE" -> "${task.target}\n${t("claim_short")}"
+                "CLAIMED" -> "${task.target}\n✓"
+                else -> task.target.toString()
+            }
+            textSize = 11f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
             setTextColor(if (reached) COLOR_INK else COLOR_REWARD_MUTED)
-            minimumWidth = dp(31); minimumHeight = dp(31)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (reached) COLOR_CORAL else COLOR_REWARD_SURFACE) }
+            minimumWidth = dp(38); minimumHeight = dp(38)
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = roundedDrawable(if (reached) COLOR_ACCENT else COLOR_REWARD_SURFACE, 13)
+            // Milestone nodes are status illustrations, never a hidden cash-claim shortcut.
+            isClickable = false; isFocusable = false
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (index < tasks.lastIndex) track.addView(View(this@createEpisodeTaskLine).apply { setBackgroundColor(if (reached) COLOR_CORAL else COLOR_REWARD_OUTLINE) }, LinearLayout.LayoutParams(dp(22), dp(3)))
+        if (index < tasks.lastIndex) track.addView(View(this@createEpisodeTaskLine).apply {
+            setBackgroundColor(if (reached) COLOR_ACCENT else COLOR_REWARD_OUTLINE)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(22), dp(3)))
     }
     val scroller = HorizontalScrollView(this@createEpisodeTaskLine).apply {
         isHorizontalScrollBarEnabled = false
@@ -295,6 +318,12 @@ internal fun DramaAppActivity.createEpisodeTaskLine(snapshot: RewardsApiClient.S
     addView(scroller, matchParams())
     scroller.post { scroller.scrollTo(((track.getChildAt(focusedTaskIndex * 2)?.left ?: 0) - dp(44)).coerceAtLeast(0), 0) }
     if (focusedTask != null) {
+        addView(createRewardVisualProgress(completedEpisodes, focusedTask.target), matchParams(top = 14))
+        addView(TextView(this@createEpisodeTaskLine).apply {
+            text = "$completedEpisodes / ${focusedTask.target}"
+            textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_INK)
+            setPadding(0, dp(7), 0, 0)
+        }, matchParams())
         val hasClaimableRewards = claimableTasks.isNotEmpty()
         val taskStatusText = when {
             hasClaimableRewards -> t("watch_task_claimable_summary", completedEpisodes, claimableTasks.size)
@@ -324,13 +353,20 @@ internal fun DramaAppActivity.createEpisodeTaskLine(snapshot: RewardsApiClient.S
             minimumHeight = dp(44)
             setTextColor(if (hasClaimableRewards) COLOR_REWARD_ACTION_TEXT else COLOR_INK)
             background = if (hasClaimableRewards) rewardActionDrawable() else roundedDrawable(COLOR_REWARD_SURFACE, 13)
-            setPadding(dp(14), dp(10), dp(14), dp(10)); isClickable = true
+            setPadding(dp(14), dp(10), dp(14), dp(10)); isClickable = true; isFocusable = true
             setOnClickListener {
-                val claimTarget = claimableTasks.firstOrNull()?.target
-                if (claimTarget != null) {
-                    recordUiAction("REWARDS_EPISODE_TASK_CLAIM_CLICKED", mapOf("milestone" to claimTarget))
-                    claimEpisodeTaskCash(claimTarget)
+                val latest = rewardsSnapshot
+                val renderedTarget = claimableTasks.firstOrNull()?.target
+                if (latest == null) {
+                    toast(t("wallet_syncing"))
+                } else if (hasClaimableRewards && renderedTarget != null) {
+                    val stillClaimable = latest.tasks.any { it.target == renderedTarget && it.status == "CLAIMABLE" }
+                    if (stillClaimable) {
+                        recordUiAction("REWARDS_EPISODE_TASK_CLAIM_CLICKED", mapOf("milestone" to renderedTarget))
+                        claimEpisodeTaskCash(renderedTarget)
+                    } else renderActiveTab()
                 } else {
+                    // The displayed go-watch label stays navigation-only even if a task is now ready.
                     recordUiAction("REWARDS_TASK_GO_WATCH_CLICKED")
                     activeTab = MainTab.HOME
                     renderActiveTab()
@@ -537,9 +573,14 @@ internal fun DramaAppActivity.createDailyBenefitsPanel(snapshot: RewardsApiClien
         setPadding(0, 0, 0, dp(10))
     }, matchParams())
     addView(createRocketRewardsAction(if (snapshot?.checkinSignedToday == true) t("calendar_reminder_action") else t("watch_ad_checkin")) {
-        if (snapshot?.checkinSignedToday == true) showCheckinCalendarReminderPrompt()
-        else completeDailyCheckin(suppressStartupPrompt = true)
-    }.apply { isClickable = snapshot != null }, matchParams())
+        val latest = rewardsSnapshot
+        when {
+            latest == null -> toast(t("wallet_syncing"))
+            snapshot?.checkinSignedToday == true && latest.checkinSignedToday -> showCheckinCalendarReminderPrompt()
+            snapshot?.checkinSignedToday != true && !latest.checkinSignedToday -> completeDailyCheckin(suppressStartupPrompt = true)
+            else -> renderActiveTab()
+        }
+    }.apply { isEnabled = snapshot != null; isClickable = snapshot != null }, matchParams())
 }
 
 internal fun DramaAppActivity.createBenefitRow(title: String, subtitle: String, action: String, iconRes: Int, onClick: () -> Unit): View = LinearLayout(this).apply {
