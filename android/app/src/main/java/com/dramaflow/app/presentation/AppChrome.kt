@@ -83,7 +83,10 @@ internal fun DramaAppActivity.createPersistentAssetHeader(): View {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), 0, dp(16), dp(6))
     }
-    val brandRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    val brandRow = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
+    }
     brandRow.addView(ImageView(this).apply {
         setImageResource(R.drawable.ic_rocket_brand)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -92,10 +95,14 @@ internal fun DramaAppActivity.createPersistentAssetHeader(): View {
     brandRow.addView(TextView(this).apply {
         text = t("brand_name"); textSize = 22f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(COLOR_TEXT_PRIMARY); includeFontPadding = false; maxLines = 1
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
         setAutoSizeTextTypeUniformWithConfiguration(16, 22, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
     val walletChip = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
+        minimumWidth = dp(44)
+        minimumHeight = dp(44)
         background = roundedDrawable(COLOR_CARD, 24)
         setPadding(dp(10), 0, dp(10), 0)
         isClickable = true
@@ -113,28 +120,39 @@ internal fun DramaAppActivity.createPersistentAssetHeader(): View {
         text = wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
         typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_TEXT_PRIMARY); maxLines = 1
         includeFontPadding = false
-        setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     }
     cashBalanceLabel = amount
-    walletChip.addView(amount, LinearLayout.LayoutParams(dp(92), dp(42)).apply { marginStart = dp(6) })
-    brandRow.addView(walletChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+    walletChip.addView(amount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(6) })
+    brandRow.addView(walletChip, LinearLayout.LayoutParams(0, dp(44), 1.2f))
     column.addView(brandRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
     val bonusRow = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
         background = roundedDrawable(COLOR_CARD, 16)
         setPadding(dp(12), 0, dp(8), 0)
     }
     bonusRow.addView(TextView(this).apply {
         text = t("wallet_bonus_hint"); textSize = 12f; maxLines = 2
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        includeFontPadding = false
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         setTextColor(COLOR_TEXT_MUTED)
     }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
     val bonus = TextView(this).apply {
         typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+        includeFontPadding = false; maxLines = 1
+        minimumWidth = dp(44); minimumHeight = dp(44)
+        ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding(dp(12), dp(4), dp(12), dp(4)); contentDescription = t("bonus_cash")
     }
     walletHeaderBoostButtons.add(bonus)
     updateWalletHeaderBoostButton(bonus)
-    bonusRow.addView(bonus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)))
+    bonus.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+    bonusRow.addView(bonus, LinearLayout.LayoutParams(0, dp(44), 1f))
     val cooldown = ChargeCooldownRingView(this)
     walletChargeCooldownRings.add(cooldown); updateWalletChargeCooldownRing(cooldown)
     bonusRow.addView(cooldown, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(4) })
@@ -340,11 +358,15 @@ internal fun DramaAppActivity.animateClaimedCash(previous: String, current: Stri
 
 internal fun DramaAppActivity.createPlayerAssetStrip(): View = LinearLayout(this).apply {
     gravity = Gravity.CENTER_VERTICAL
+    isBaselineAligned = false
     setPadding(dp(56), 0, dp(12), 0)
     val wallet = rewardsSnapshot?.wallet
     val walletChip = LinearLayout(this@createPlayerAssetStrip).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(8), dp(4), dp(8), dp(4))
+        isBaselineAligned = false
+        minimumWidth = dp(44)
+        minimumHeight = dp(44)
+        setPadding(dp(8), 0, dp(8), 0)
         background = roundedDrawable(0xCC15171C.toInt(), 22)
         isClickable = true; contentDescription = t("wallet")
         setOnClickListener { wallet?.let(::showWithdrawalPage) ?: toast(t("wallet_syncing")) }
@@ -360,18 +382,25 @@ internal fun DramaAppActivity.createPlayerAssetStrip(): View = LinearLayout(this
         text = wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
         typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_TEXT_PRIMARY)
         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false
-        setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     }
     cashBalanceLabel = cash
-    walletChip.addView(cash, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(5) })
-    addView(walletChip, LinearLayout.LayoutParams(0, dp(44), 1f))
+    walletChip.addView(cash, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(5) })
+    // Bound both text slots by the available width: a translated bonus label must not
+    // consume the entire row and squeeze a long BRL/IDR wallet amount out of its chip.
+    addView(walletChip, LinearLayout.LayoutParams(0, dp(44), 1.8f))
     val extraReward = TextView(this@createPlayerAssetStrip).apply {
         typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; maxLines = 1
+        includeFontPadding = false
+        minimumWidth = dp(44); minimumHeight = dp(44)
+        ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding(dp(8), dp(4), dp(8), dp(4)); contentDescription = t("bonus_cash")
     }
     playerWalletBoostButtons.add(extraReward)
     updatePlayerWalletBoostButton(extraReward)
-    addView(extraReward, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(6) })
+    extraReward.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+    addView(extraReward, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
     val cooldown = ChargeCooldownRingView(this@createPlayerAssetStrip)
     walletChargeCooldownRings.add(cooldown); updateWalletChargeCooldownRing(cooldown)
     addView(cooldown, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(4) })

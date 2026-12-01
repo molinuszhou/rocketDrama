@@ -109,7 +109,7 @@ internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false
             contentDescription = t("reward_piggy_title")
             setOnClickListener {
                 if (rewardsSnapshot?.ring?.claimable == true) showEpisodeRewardClaimDialog() else {
-                    exoPlayer?.pause(); playerIsPaused = true; activeTab = MainTab.TASKS; showCatalog()
+                    openRewardJourney("floating_savings")
                 }
             }
             addView(iconBubble, LinearLayout.LayoutParams(iconSize, iconSize))

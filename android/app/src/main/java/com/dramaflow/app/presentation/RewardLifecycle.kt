@@ -130,7 +130,10 @@ internal fun DramaAppActivity.applyRewardsSnapshot(snapshot: RewardsApiClient.Sn
         val rewardCenterRewardStateChanged = rewardsSnapshot?.ring != snapshot.ring ||
             rewardsSnapshot?.checkinSignedToday != snapshot.checkinSignedToday ||
             rewardsSnapshot?.checkinTodayIndex != snapshot.checkinTodayIndex ||
-            rewardsSnapshot?.checkinStreak != snapshot.checkinStreak
+            rewardsSnapshot?.checkinStreak != snapshot.checkinStreak ||
+            rewardsSnapshot?.starterQuest != snapshot.starterQuest ||
+            rewardsSnapshot?.luckyWheel != snapshot.luckyWheel ||
+            rewardsSnapshot?.withdrawal != snapshot.withdrawal
         rewardsSnapshot = snapshot
         val elapsedNow = android.os.SystemClock.elapsedRealtime()
         val crownCooldown = snapshot.crownProgress.maxOfOrNull { it.chargeCooldownRemainingSeconds } ?: 0

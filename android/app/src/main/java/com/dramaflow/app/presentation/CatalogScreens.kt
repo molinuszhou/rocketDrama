@@ -74,6 +74,7 @@ import kotlin.random.Random
 /** 剧场: one vertically scrolling two-column catalogue; no carousel or recommendation shelves. */
 internal fun DramaAppActivity.createHomePage(): View = scrollPage { content ->
     val filtered = filteredCatalogItems()
+    rewardsSnapshot?.let { content.addView(createRewardJourneyEntry(it), matchParams(bottom = 12)) }
     if (catalogItems.isEmpty()) {
         content.addView(createCatalogLoadingSkeleton(), matchParams(bottom = 18))
         return@scrollPage

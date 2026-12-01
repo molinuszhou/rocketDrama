@@ -78,6 +78,7 @@ internal fun DramaAppActivity.createTasksPage(): View {
         if (snapshot == null) {
             content.addView(createInlineNotice(t("ledger_note")), matchParams(bottom = 12))
         } else if (!rocketRewardsShowProgress) {
+            content.addView(createRewardJourneyCard(snapshot), matchParams(bottom = 12))
             content.addView(createDailyBenefitsPanel(snapshot), matchParams(bottom = 12))
             if (snapshot.welcome.available) {
                 content.addView(createRocketRewardsWelcomeCard(snapshot), matchParams(bottom = 12))
@@ -86,6 +87,9 @@ internal fun DramaAppActivity.createTasksPage(): View {
                 content.addView(createRocketRewardsStarterQuestCard(snapshot), matchParams(bottom = 12))
             }
             content.addView(createRocketRewardsTaskPair(snapshot), matchParams(bottom = 12))
+            if (snapshot.luckyWheel.enabled) {
+                content.addView(createLuckyWheelCard(snapshot), matchParams(bottom = 12))
+            }
         } else {
             // Keep the complete milestone ladder reachable without crowding the daily overview.
             content.addView(createEpisodeTaskLine(snapshot), matchParams(bottom = 12))

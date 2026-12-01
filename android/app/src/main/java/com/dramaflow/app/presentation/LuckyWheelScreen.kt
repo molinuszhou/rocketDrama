@@ -1,0 +1,259 @@
+package com.dramaflow.app.presentation
+
+import android.animation.ObjectAnimator
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.dramaflow.app.R
+import com.dramaflow.app.i18n.AppLanguage
+import com.dramaflow.app.rewards.RewardsApiClient
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+internal fun DramaAppActivity.createLuckyWheelCard(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(16), dp(16), dp(16), dp(16))
+    background = rocketRewardCardDrawable(20)
+    addView(createRocketRewardsCardHeader(t("wheel_title"), R.drawable.ic_rocket_gift), matchParams())
+    addView(TextView(this@createLuckyWheelCard).apply {
+        text = t("wheel_available", snapshot.luckyWheel.spinsAvailable)
+        textSize = 24f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_INK)
+        setPadding(0, dp(8), 0, dp(4))
+    }, matchParams())
+    addView(TextView(this@createLuckyWheelCard).apply {
+        text = luckyWheelProgressCopy(snapshot.luckyWheel)
+        textSize = 12f
+        setTextColor(COLOR_REWARD_MUTED)
+    }, matchParams())
+    addView(createRocketRewardsAction(t("wheel_open")) { showLuckyWheelDialog() }, matchParams(top = 12))
+}
+
+private fun DramaAppActivity.luckyWheelProgressCopy(wheel: RewardsApiClient.LuckyWheel): String = when {
+    wheel.spinsUsed >= wheel.dailyLimit -> t("wheel_daily_done")
+    wheel.requiresCheckin -> t("wheel_checkin_hint")
+    wheel.spinsAvailable > 0 -> t("wheel_free_hint")
+    else -> t("wheel_watch_hint", wheel.episodesToNextSpin)
+}
+
+/** Only a confirmed server result chooses the landing sector and updates the wallet. */
+internal fun DramaAppActivity.showLuckyWheelDialog() {
+    val snapshot = rewardsSnapshot ?: return
+    val initialWheel = snapshot.luckyWheel
+    if (!initialWheel.enabled) { toast(t("wheel_unavailable")); return }
+    if (luckyWheelRequestInFlight) { toast(t("wheel_processing")); return }
+    recordUiAction("LUCKY_WHEEL_OPENED")
+    val dialog = AlertDialog.Builder(this).create()
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(18), dp(18), dp(14))
+        background = roundedDrawable(COLOR_BACKGROUND, 24)
+    }
+    fun bodyText(value: String, size: Float = 12f, primary: Boolean = false): TextView = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(if (primary) COLOR_TEXT_PRIMARY else COLOR_TEXT_MUTED)
+        setPadding(0, dp(6), 0, dp(6))
+    }
+    card.addView(bodyText(t("wheel_title"), 22f, true).apply { typeface = Typeface.DEFAULT_BOLD }, matchParams())
+    val status = bodyText(t("wheel_available", initialWheel.spinsAvailable), 15f, true)
+    card.addView(status, matchParams())
+    val labels = initialWheel.prizes.map { formatCurrencyAmount(snapshot.wallet, it.rewardCash, null, false) }
+    val wheelView = LuckyWheelView(this, labels)
+    val wheelHost = FrameLayout(this).apply {
+        addView(wheelView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(TextView(this@showLuckyWheelDialog).apply {
+            text = "▼"
+            textSize = 24f
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            includeFontPadding = false
+            setTextColor(COLOR_ACCENT)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30), Gravity.TOP))
+    }
+    // Width-bounded square, not a fixed-width wheel that overflows narrow phones.
+    val wheelSize = min(dp(256), (resources.displayMetrics.widthPixels * .90f).toInt() - dp(36)).coerceAtLeast(dp(80))
+    card.addView(wheelHost, LinearLayout.LayoutParams(wheelSize, wheelSize).apply { gravity = Gravity.CENTER_HORIZONTAL })
+    val receipt = bodyText(luckyWheelProgressCopy(initialWheel), 14f, true).apply {
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    card.addView(receipt, matchParams())
+    val pendingStore = getSharedPreferences("noveldrama_lucky_wheel", Context.MODE_PRIVATE)
+    val pendingKey = "pending:${anonymousInstallationId()}"
+    var processing = false
+    var animator: ObjectAnimator? = null
+    val spinButton = createRocketRewardsAction(t("wheel_spin_free")) { }
+    fun updateSpinButton() {
+        val latest = rewardsSnapshot?.luckyWheel ?: initialWheel
+        val pending = pendingStore.contains(pendingKey)
+        spinButton.text = when {
+            processing -> t("wheel_processing")
+            pending -> t("wheel_retry")
+            latest.spinsAvailable > 0 -> t("wheel_spin_free")
+            latest.requiresCheckin -> t("journey_checkin_action")
+            else -> t("task_go_watch")
+        }
+        spinButton.isEnabled = !processing
+        spinButton.alpha = if (processing) .6f else 1f
+    }
+    spinButton.setOnClickListener {
+        if (processing || luckyWheelRequestInFlight) return@setOnClickListener
+        val latest = rewardsSnapshot?.luckyWheel ?: initialWheel
+        val pendingId = pendingStore.getString(pendingKey, null)
+        if (pendingId == null && latest.spinsAvailable <= 0) {
+            dialog.dismiss()
+            if (latest.requiresCheckin) {
+                openRewardJourney("wheel_checkin")
+                completeDailyCheckin(suppressStartupPrompt = true)
+            } else {
+                activeTab = DramaAppActivity.MainTab.HOME
+                showCatalog()
+            }
+            return@setOnClickListener
+        }
+        val referenceId = pendingId ?: UUID.randomUUID().toString().also {
+            // Persist BEFORE the POST: a timeout, close or process restart reuses exactly this ID.
+            if (!pendingStore.edit().putString(pendingKey, it).commit()) {
+                toast(t("wheel_unavailable")); return@setOnClickListener
+            }
+        }
+        processing = true
+        luckyWheelRequestInFlight = true
+        receipt.text = t("wheel_processing")
+        updateSpinButton()
+        recordUiAction("LUCKY_WHEEL_SPIN_REQUESTED", mapOf("retry" to (pendingId != null)))
+        rewardsApi.spinLuckyWheel(anonymousInstallationId(), referenceId, onSuccess = { result -> runOnUiThread {
+            luckyWheelRequestInFlight = false
+            pendingStore.edit().remove(pendingKey).commit()
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            applyRewardsSnapshot(result.snapshot)
+            recordUiAction("LUCKY_WHEEL_SPIN_CONFIRMED", mapOf("prize_index" to result.prizeIndex, "duplicate" to result.duplicate))
+            val reward = if (result.snapshot.wallet.cashMode) {
+                formatCurrencyAmount(result.snapshot.wallet, result.cashAdded, null, false)
+            } else t("wheel_gems", result.gemsAdded)
+            if (!dialog.isShowing) { toast(t("wheel_result", reward)); return@runOnUiThread }
+            status.text = t("wheel_available", result.snapshot.luckyWheel.spinsAvailable)
+            val targetIndex = initialWheel.prizes.indexOfFirst { it.index == result.prizeIndex }
+            if (targetIndex >= 0 && targetIndex < labels.size) {
+                val target = LuckyWheelGeometry.targetRotation(wheelView.rotation, targetIndex, labels.size)
+                animator = ObjectAnimator.ofFloat(wheelView, View.ROTATION, wheelView.rotation, target).apply {
+                    duration = 1800L
+                    interpolator = DecelerateInterpolator(2f)
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            if (!dialog.isShowing) return
+                            processing = false
+                            receipt.text = t("wheel_result", reward)
+                            wheelView.contentDescription = receipt.text
+                            updateSpinButton()
+                        }
+                    })
+                    start()
+                }
+            } else {
+                // Unknown sector: honor the receipt without visually inventing an outcome.
+                processing = false
+                receipt.text = t("wheel_result", reward)
+                updateSpinButton()
+            }
+        } }, onFailure = { _ -> runOnUiThread {
+            luckyWheelRequestInFlight = false
+            processing = false
+            recordUiAction("LUCKY_WHEEL_SPIN_UNCONFIRMED")
+            if (dialog.isShowing) {
+                // A timeout is NOT proof the transaction failed. Keep the same idempotency ID.
+                receipt.text = t("wheel_retry_hint")
+                updateSpinButton()
+            }
+        } })
+    }
+    updateSpinButton()
+    card.addView(spinButton, matchParams(top = 8))
+    card.addView(bodyText(t("wheel_rules", initialWheel.episodesPerSpin, initialWheel.dailyLimit)), matchParams())
+    card.addView(bodyText(t("wheel_odds_note")), matchParams())
+    initialWheel.prizes.forEachIndexed { index, prize ->
+        val odds = String.format(Locale.forLanguageTag(AppLanguage.tag(this)), "%.2f%%", prize.probabilityBps / 100.0)
+        card.addView(bodyText(t("wheel_prize_odds", labels[index], odds)), matchParams())
+    }
+    card.addView(bodyText(t("journey_disclaimer")), matchParams())
+    card.addView(TextView(this).apply {
+        text = t("done")
+        textSize = 14f
+        gravity = Gravity.CENTER
+        setTextColor(COLOR_TEXT_PRIMARY)
+        minimumHeight = dp(44)
+        setPadding(dp(8), dp(10), dp(8), dp(10))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { dialog.dismiss() }
+    }, matchParams())
+    val scroll = object : ScrollView(this) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val cap = (resources.displayMetrics.heightPixels * .80f).toInt()
+            val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) cap
+                else min(MeasureSpec.getSize(heightMeasureSpec), cap)
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST))
+        }
+    }.apply { addView(card) }
+    dialog.setView(scroll)
+    dialog.setOnDismissListener { animator?.cancel() }
+    dialog.show()
+    dialog.window?.apply {
+        setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        setLayout((resources.displayMetrics.widthPixels * .90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+}
+
+private class LuckyWheelView(context: Context, private val labels: List<String>) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (labels.isEmpty()) return
+        val cx = width / 2f
+        val cy = height / 2f
+        val radius = min(width, height) / 2f - resources.displayMetrics.density * 8
+        val bounds = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+        val sector = 360f / labels.size
+        labels.forEachIndexed { index, label ->
+            paint.style = Paint.Style.FILL
+            paint.color = if (index % 2 == 0) COLOR_ACCENT else 0xFFB2CB55.toInt()
+            canvas.drawArc(bounds, -90f + index * sector, sector, true, paint)
+            val angle = Math.toRadians((-90f + (index + .5f) * sector).toDouble())
+            val x = cx + cos(angle).toFloat() * radius * .66f
+            val y = cy + sin(angle).toFloat() * radius * .66f
+            paint.color = COLOR_INK
+            paint.typeface = Typeface.DEFAULT_BOLD
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                13f, resources.displayMetrics)
+            val available = radius * .60f
+            if (paint.measureText(label) > available) paint.textSize *= available / paint.measureText(label)
+            canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2f, paint)
+        }
+        paint.color = COLOR_BACKGROUND
+        canvas.drawCircle(cx, cy, radius * .23f, paint)
+        paint.color = COLOR_ACCENT
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = resources.displayMetrics.density * 2
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.style = Paint.Style.FILL
+    }
+}

@@ -294,6 +294,8 @@ class DramaAppActivity : FragmentActivity() {
     internal var rewardHeroAvailableBalanceLabel: TextView? = null
     /** Local presentation state only; tab changes never alter reward eligibility. */
     internal var rocketRewardsShowProgress = false
+    /** One spin at a time; its durable request ID is retained until a server receipt arrives. */
+    internal var luckyWheelRequestInFlight = false
     internal var lastConfirmedGemBalance: Long? = null
     internal var lastConfirmedCashBalance: String? = null
     internal var gemFlightInProgress = false

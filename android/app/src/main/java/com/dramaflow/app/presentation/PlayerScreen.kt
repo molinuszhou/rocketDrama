@@ -364,23 +364,22 @@ internal fun DramaAppActivity.createPlayerTopBar(): View {
         val dramaTitle = TextView(this).apply {
             text = selectedDrama?.title.orEmpty(); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(COLOR_TEXT_PRIMARY); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL; includeFontPadding = false
             setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), COLOR_INK)
         }
-        // Both controls share the true system safe inset. This avoids the fixed 14dp
-        // offset that could overlap a notch/status region on first opening the player.
+        // Equal-height controls share one centerline below the real safe inset;
+        // text gravity, not a negative "optical" offset, aligns the wallet amount.
         shell.addView(back, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START).apply { topMargin = dp(2); marginStart = dp(8) })
-        shell.addView(assets, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50), Gravity.TOP).apply { topMargin = dp(2) })
+        shell.addView(assets, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44), Gravity.TOP).apply { topMargin = dp(2) })
         shell.addView(dramaTitle, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28), Gravity.TOP).apply {
-            topMargin = dp(56); marginStart = dp(16); marginEnd = dp(16)
+            topMargin = dp(52); marginStart = dp(16); marginEnd = dp(16)
         })
         ViewCompat.setOnApplyWindowInsetsListener(shell) { _, insets ->
-            val safeTop = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
-            // Keep the back control inside the cutout-safe area. The wallet / extra-reward strip
-            // sits 5dp higher so its heavier lower edge aligns optically with the back button.
-            val alignedTop = (safeTop - dp(8)).coerceAtLeast(dp(2))
-            val assetsTop = (alignedTop - dp(5)).coerceAtLeast(0)
+            val safe = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())
+            shell.setPadding(safe.left, 0, safe.right, 0)
+            val alignedTop = maxOf(safe.top, dp(2))
             (back.layoutParams as FrameLayout.LayoutParams).also { params -> params.topMargin = alignedTop; back.layoutParams = params }
-            (assets.layoutParams as FrameLayout.LayoutParams).also { params -> params.topMargin = assetsTop; assets.layoutParams = params }
+            (assets.layoutParams as FrameLayout.LayoutParams).also { params -> params.topMargin = alignedTop; assets.layoutParams = params }
             (dramaTitle.layoutParams as FrameLayout.LayoutParams).also { params -> params.topMargin = alignedTop + dp(50); dramaTitle.layoutParams = params }
             insets
         }

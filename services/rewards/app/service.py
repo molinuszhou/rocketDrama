@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any, Iterator
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -21,6 +22,93 @@ from app.config import Settings
 
 
 CHECKIN_CYCLE_DAYS = 7
+
+
+LUCKY_WHEEL_DAILY_LIMIT = 5
+LUCKY_WHEEL_EPISODES_PER_SPIN = 3
+# (base internal reward units, probability in basis points). No stake or ad input.
+LUCKY_WHEEL_PRIZE_TIERS = (
+    (50, 4000), (100, 3000), (200, 1800),
+    (300, 800), (500, 300), (1000, 100),
+)
+
+
+def lucky_wheel_policy(policy: dict[str, Any]) -> dict[str, Any]:
+    """Fixed free-play rules; an unmigrated database fails closed."""
+    return {
+        "enabled": bool(policy.get("lucky_wheel_enabled", False)),
+        "daily_limit": LUCKY_WHEEL_DAILY_LIMIT,
+        "episodes_per_spin": LUCKY_WHEEL_EPISODES_PER_SPIN,
+        "requires_checkin": False,
+    }
+
+
+def lucky_wheel_tickets(
+    *, checked_in: bool, episode_count: int, spins_used: int, enabled: bool,
+) -> dict[str, int]:
+    """Today's attendance adds one ticket; valid episodes add independent tickets."""
+    episodes = max(0, int(episode_count))
+    used = max(0, int(spins_used))
+    earned = min(
+        LUCKY_WHEEL_DAILY_LIMIT,
+        int(bool(checked_in)) + episodes // LUCKY_WHEEL_EPISODES_PER_SPIN,
+    )
+    return {
+        "spins_available": max(0, earned - used) if enabled else 0,
+        "spins_used": used,
+        "episodes_to_next_spin": (
+            LUCKY_WHEEL_EPISODES_PER_SPIN - episodes % LUCKY_WHEEL_EPISODES_PER_SPIN
+            if enabled and earned < LUCKY_WHEEL_DAILY_LIMIT else 0
+        ),
+    }
+
+
+def lucky_wheel_odds() -> list[dict[str, int]]:
+    """Return a fresh, bounded distribution rather than exposing mutable state."""
+    return [
+        {"index": index, "base_reward_gems": units, "probability_bps": probability}
+        for index, (units, probability) in enumerate(LUCKY_WHEEL_PRIZE_TIERS)
+    ]
+
+
+def lucky_wheel_prize_for_ticket(ticket: int) -> dict[str, int]:
+    """Map a uniform server ticket in [0, 10000) to a stable prize index."""
+    if isinstance(ticket, bool) or not isinstance(ticket, int) or not 0 <= ticket < 10_000:
+        raise ValueError("lucky wheel ticket must be an integer in [0, 10000)")
+    cumulative = 0
+    for prize in lucky_wheel_odds():
+        cumulative += prize["probability_bps"]
+        if ticket < cumulative:
+            return prize
+    raise ValueError("lucky wheel probabilities must sum to 10000")
+
+
+def damped_reward_gems(gems: int, total_before: int, policy: dict[str, Any]) -> int:
+    """The existing six-tier settlement policy, also used for wheel previews."""
+    if gems <= 0:
+        return 0
+    cap = int(policy.get("gems_earned_cap", 0))
+    if cap > 0 and total_before >= cap:
+        return 0
+    tier1 = int(policy.get("gem_damping_tier1_threshold", 0))
+    tier2 = int(policy.get("gem_damping_tier2_threshold", 0))
+    tier3 = int(policy.get("gem_damping_tier3_threshold", 0))
+    tier4 = int(policy.get("gem_damping_tier4_threshold", 0))
+    tier5 = int(policy.get("gem_damping_tier5_threshold", 0))
+    if tier1 > 0 and total_before < tier1:
+        multiplier = Decimal(str(policy.get("gem_damping_tier1_multiplier", 1.0)))
+    elif tier2 > 0 and total_before < tier2:
+        multiplier = Decimal(str(policy.get("gem_damping_tier2_multiplier", 1.0)))
+    elif tier3 > 0 and total_before < tier3:
+        multiplier = Decimal(str(policy.get("gem_damping_tier3_multiplier", 1.0)))
+    elif tier4 > 0 and total_before < tier4:
+        multiplier = Decimal(str(policy.get("gem_damping_tier4_multiplier", 1.0)))
+    elif tier5 > 0 and total_before < tier5:
+        multiplier = Decimal(str(policy.get("gem_damping_tier5_multiplier", policy.get("gem_damping_tier4_multiplier", 1.0))))
+    else:
+        multiplier = Decimal(str(policy.get("gem_damping_tier6_multiplier", policy.get("gem_damping_tier5_multiplier", 1.0))))
+    credited = max(0, int(Decimal(gems) * multiplier))
+    return min(credited, cap - total_before) if cap > 0 else credited
 
 
 class ServiceError(Exception):
@@ -471,6 +559,110 @@ class RewardsService:
                 "achievements_awarded": achievements,
             }
             return {"idempotent": False, "result": result, "snapshot": self._snapshot(connection, user_id)}
+
+    def lucky_wheel_status(self, user_id: str) -> dict[str, Any]:
+        with self._transaction() as connection:
+            self._ensure_user(connection, user_id)
+            # A coherent status across concurrent watch/checkin/spin requests.
+            self._one(connection, "SELECT user_id FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            return {"snapshot": self._snapshot(connection, user_id)}
+
+    def spin_lucky_wheel(self, user_id: str, reference_id: str) -> dict[str, Any]:
+        try:
+            reference_id = str(UUID(reference_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ServiceError(2523, "轮盘 reference_id 必须是客户端 UUID", 422) from None
+        with self._transaction() as connection:
+            self._ensure_user(connection, user_id)
+            # Same-user requests must serialize BEFORE reading receipts or the daily quota.
+            self._one(connection, "SELECT user_id FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            business_date = self._business_date()
+            policy = self._policy(connection)
+            if "lucky_wheel_enabled" not in policy:
+                raise ServiceError(2520, "免费轮盘尚未启用", 409)
+            existing = self._one(
+                connection,
+                "SELECT result_payload FROM lucky_wheel_spins WHERE user_id = %s AND reference_id = %s::uuid",
+                (user_id, reference_id),
+            )
+            # Receipts are immutable, including across midnight, damping changes or disablement.
+            if existing:
+                result = dict(existing["result_payload"])
+                result["duplicate"] = True
+                return {"snapshot": self._snapshot(connection, user_id, business_date), "result": result}
+            if not lucky_wheel_policy(policy)["enabled"]:
+                raise ServiceError(2520, "免费轮盘当前未启用", 409)
+            counters = self._daily_counter(connection, user_id, business_date)
+            checkin = self._one(
+                connection, "SELECT 1 FROM checkins WHERE user_id = %s AND business_date = %s",
+                (user_id, business_date),
+            )
+            used = int(self._one(
+                connection,
+                "SELECT COUNT(*) AS count FROM lucky_wheel_spins WHERE user_id = %s AND business_date = %s",
+                (user_id, business_date),
+            )["count"])
+            tickets = lucky_wheel_tickets(
+                checked_in=checkin is not None, episode_count=int(counters["episode_count"]),
+                spins_used=used, enabled=True,
+            )
+            if used >= LUCKY_WHEEL_DAILY_LIMIT:
+                raise ServiceError(2522, "今日免费轮盘次数已用完，请明天再来", 429)
+            if tickets["spins_available"] <= 0:
+                raise ServiceError(2521, "暂无免费轮盘机会，每完成3集当天有效观看可获得1次", 409)
+            # OS-backed cryptographic RNG; no client seed, stake, ad event or charge.
+            prize = lucky_wheel_prize_for_ticket(secrets.randbelow(10_000))
+            wallet_policy = self._wallet_policy(connection, user_id)
+            credited = self._credit_gems(
+                connection, user_id, prize["base_reward_gems"], policy,
+                "LUCKY_WHEEL", "lucky_wheel", reference_id, wallet_policy=wallet_policy,
+            )
+            cash_micros = self._reward_units_to_micros(credited, wallet_policy)
+            result = {
+                "action": "LUCKY_WHEEL", "prize_index": prize["index"],
+                "gems_added": credited, "cash_added": self._money(cash_micros, wallet_policy),
+                "duplicate": False,
+            }
+            self._execute(
+                connection,
+                """INSERT INTO lucky_wheel_spins
+                   (user_id, reference_id, business_date, spin_number, prize_index,
+                    base_reward_gems, gems_added, cash_added_micros, currency_code, result_payload)
+                   VALUES (%s, %s::uuid, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)""",
+                (user_id, reference_id, business_date, used + 1, prize["index"],
+                 prize["base_reward_gems"], credited, cash_micros,
+                 wallet_policy["currency_code"], self._json(result)),
+            )
+            return {"snapshot": self._snapshot(connection, user_id, business_date), "result": result}
+
+    def _lucky_wheel_payload(
+        self, connection: psycopg.Connection[Any], user_id: str, business_date: date,
+        policy: dict[str, Any], user: dict[str, Any], counters: dict[str, Any],
+        checkin: dict[str, Any] | None, wallet_policy: dict[str, Any],
+    ) -> dict[str, Any]:
+        rules = lucky_wheel_policy(policy)
+        used = int(self._one(
+            connection,
+            "SELECT COUNT(*) AS count FROM lucky_wheel_spins WHERE user_id = %s AND business_date = %s",
+            (user_id, business_date),
+        )["count"]) if "lucky_wheel_enabled" in policy else 0
+        prizes = []
+        for prize in lucky_wheel_odds():
+            units = damped_reward_gems(prize["base_reward_gems"], int(user["total_gems_earned"]), policy)
+            cash = self._money(self._reward_units_to_micros(units, wallet_policy), wallet_policy)
+            prizes.append({
+                "index": prize["index"], "label": f"小额奖励 {wallet_policy['currency_symbol']}{cash}",
+                "reward_gems": units, "reward_cash": cash,
+                "probability_bps": prize["probability_bps"],
+            })
+        return {
+            **rules,
+            **lucky_wheel_tickets(
+                checked_in=checkin is not None, episode_count=int(counters["episode_count"]),
+                spins_used=used, enabled=rules["enabled"],
+            ),
+            "prizes": prizes,
+        }
 
     def claim_episode_task(self, user_id: str, milestone_episode_count: int, reference_id: str) -> dict[str, Any]:
         """Legacy endpoint kept only to prevent an old client from bypassing the claim ad."""
@@ -3660,8 +3852,10 @@ class RewardsService:
             awarded.append({"code": item["code"], "gems": item["reward_gems"], "entitlement": item["virtual_entitlement"]})
         return awarded
 
-    def _snapshot(self, connection: psycopg.Connection[Any], user_id: str) -> dict[str, Any]:
-        business_date = self._business_date()
+    def _snapshot(
+        self, connection: psycopg.Connection[Any], user_id: str, business_date: date | None = None,
+    ) -> dict[str, Any]:
+        business_date = business_date if business_date is not None else self._business_date()
         policy = self._policy(connection)
         user = self._one(connection, "SELECT * FROM users WHERE user_id = %s", (user_id,))
         wallet_policy = self._wallet_policy(connection, user_id)
@@ -3816,6 +4010,9 @@ class RewardsService:
                 "today_cash": self._money(self._reward_units_to_micros(int(checkin["base_gems"] if checkin else today_reward), wallet_policy), wallet_policy),
                 "tiers": tiers,
             },
+            "lucky_wheel": self._lucky_wheel_payload(
+                connection, user_id, business_date, policy, user, counters, checkin, wallet_policy,
+            ),
             "welcome": {
                 "available": welcome is not None and welcome["state"] == "PENDING",
                 "claimed": welcome is not None and welcome["state"] == "CLAIMED",
@@ -4015,6 +4212,8 @@ class RewardsService:
         entry_type: str,
         reference_type: str,
         reference_id: str,
+        *,
+        wallet_policy: dict[str, Any] | None = None,
     ) -> int:
         if gems <= 0:
             return 0
@@ -4029,36 +4228,12 @@ class RewardsService:
         if existing:
             return 0
         total_before = int(user["total_gems_earned"])
-        cap = int(policy.get("gems_earned_cap", 0))
-        if cap > 0 and total_before >= cap:
-            credited_gems = 0
-        else:
-            # 欢迎、签到、分集、任务红包、钱包红包和皇冠等全部来源均在结算时适用同一六档阻尼。
-            tier1 = int(policy.get("gem_damping_tier1_threshold", 0))
-            tier2 = int(policy.get("gem_damping_tier2_threshold", 0))
-            tier3 = int(policy.get("gem_damping_tier3_threshold", 0))
-            tier4 = int(policy.get("gem_damping_tier4_threshold", 0))
-            tier5 = int(policy.get("gem_damping_tier5_threshold", 0))
-            if tier1 > 0 and total_before < tier1:
-                multiplier = Decimal(str(policy.get("gem_damping_tier1_multiplier", 1.0)))
-            elif tier2 > 0 and total_before < tier2:
-                multiplier = Decimal(str(policy.get("gem_damping_tier2_multiplier", 1.0)))
-            elif tier3 > 0 and total_before < tier3:
-                multiplier = Decimal(str(policy.get("gem_damping_tier3_multiplier", 1.0)))
-            elif tier4 > 0 and total_before < tier4:
-                multiplier = Decimal(str(policy.get("gem_damping_tier4_multiplier", 1.0)))
-            elif tier5 > 0 and total_before < tier5:
-                multiplier = Decimal(str(policy.get("gem_damping_tier5_multiplier", policy.get("gem_damping_tier4_multiplier", 1.0))))
-            else:
-                multiplier = Decimal(str(policy.get("gem_damping_tier6_multiplier", policy.get("gem_damping_tier5_multiplier", 1.0))))
-            credited_gems = max(0, int(Decimal(gems) * multiplier))
-            if cap > 0:
-                credited_gems = min(credited_gems, cap - total_before)
+        credited_gems = damped_reward_gems(gems, total_before, policy)
         total = total_before + credited_gems
         # v1.6.4: reward units are internal-only for damping/audit. Every settled
         # reward is immediately credited to the user's one local-currency wallet;
         # no Gems balance or wallet-release conversion is exposed to the user.
-        wallet_policy = self._wallet_policy(connection, user_id)
+        wallet_policy = wallet_policy if wallet_policy is not None else self._wallet_policy(connection, user_id)
         credited_micros = self._reward_units_to_micros(credited_gems, wallet_policy)
         self._execute(
             connection,

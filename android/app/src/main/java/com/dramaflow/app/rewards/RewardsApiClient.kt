@@ -331,6 +331,33 @@ class RewardsApiClient(
         val claimable: Boolean = false,
     )
 
+    data class LuckyWheelPrize(
+        val index: Int,
+        val rewardGems: Long,
+        val rewardCash: String,
+        val probabilityBps: Int,
+    )
+
+    /** Missing/invalid server configuration fails closed; the client never invents rewards. */
+    data class LuckyWheel(
+        val enabled: Boolean = false,
+        val spinsAvailable: Int = 0,
+        val spinsUsed: Int = 0,
+        val dailyLimit: Int = 0,
+        val episodesPerSpin: Int = 3,
+        val episodesToNextSpin: Int = 0,
+        val requiresCheckin: Boolean = false,
+        val prizes: List<LuckyWheelPrize> = emptyList(),
+    )
+
+    data class LuckyWheelResult(
+        val prizeIndex: Int,
+        val cashAdded: String,
+        val gemsAdded: Long,
+        val duplicate: Boolean,
+        val snapshot: Snapshot,
+    )
+
     data class WithdrawalAccount(val provider: String, val accountIdentifier: String, val linked: Boolean)
 
     data class Achievement(val code: String, val gems: Long, val entitlement: String, val cash: String = "0.00")
@@ -371,6 +398,7 @@ class RewardsApiClient(
         val geoTier: String,
         val ledger: List<LedgerEntry> = emptyList(),
         val starterQuest: StarterQuest = StarterQuest(),
+        val luckyWheel: LuckyWheel = LuckyWheel(),
     ) {
         val rewardsEnabled: Boolean get() = true
         val ruleVersion: String get() = "postgresql-v8"
@@ -484,6 +512,26 @@ class RewardsApiClient(
                 data.optBoolean("idempotent"), result.optString("action"), result.optLong("gems_added"),
                 parseSnapshot(data.getJSONObject("snapshot")), result.optString("cash_added", "0.00"),
                 result.optString("cash_added_usd_reference", "0.00"),
+            ))
+        }, onFailure,
+    )
+
+    fun spinLuckyWheel(
+        userId: String,
+        referenceId: String,
+        onSuccess: (LuckyWheelResult) -> Unit,
+        onFailure: (String) -> Unit,
+    ) = post(
+        "/v2/lucky-wheel/spin",
+        JSONObject().put("user_id", userId).put("reference_id", referenceId),
+        { data ->
+            val result = data.getJSONObject("result")
+            onSuccess(LuckyWheelResult(
+                prizeIndex = result.getInt("prize_index"),
+                cashAdded = result.optString("cash_added", "0.00"),
+                gemsAdded = result.optLong("gems_added"),
+                duplicate = result.optBoolean("duplicate", data.optBoolean("idempotent")),
+                snapshot = parseSnapshot(data.getJSONObject("snapshot")),
             ))
         }, onFailure,
     )
@@ -1077,6 +1125,33 @@ class RewardsApiClient(
             ),
             achievements = achievements, crownProgress = crowns, rvCountToday = today.optInt("rv_count"), rvDailyLimit = today.optInt("rv_daily_limit", 20), lifecycleDay = user.optInt("lifecycle_day"), geoTier = user.optString("geo_tier", "t3"), ledger = ledger,
             starterQuest = parseStarterQuest(json.optJSONObject("starter_quest")),
+            luckyWheel = parseLuckyWheel(json.optJSONObject("lucky_wheel")),
+        )
+    }
+
+    private fun parseLuckyWheel(json: JSONObject?): LuckyWheel {
+        if (json == null || !json.optBoolean("enabled")) return LuckyWheel()
+        val array = json.optJSONArray("prizes") ?: return LuckyWheel()
+        val prizes = buildList {
+            for (index in 0 until array.length()) {
+                val prize = array.optJSONObject(index) ?: return LuckyWheel()
+                add(LuckyWheelPrize(prize.optInt("index", -1), prize.optLong("reward_gems", -1),
+                    prize.optString("reward_cash", ""), prize.optInt("probability_bps", -1)))
+            }
+        }.sortedBy { it.index }
+        if (prizes.size !in 2..6 || prizes.map { it.index } != prizes.indices.toList() ||
+            prizes.any { it.rewardGems < 0 || it.probabilityBps !in 1..10000 ||
+                (it.rewardCash.toBigDecimalOrNull()?.signum() ?: -1) < 0 } ||
+            prizes.sumOf { it.probabilityBps } != 10000) return LuckyWheel()
+        return LuckyWheel(
+            enabled = true,
+            spinsAvailable = json.optInt("spins_available").coerceAtLeast(0),
+            spinsUsed = json.optInt("spins_used").coerceAtLeast(0),
+            dailyLimit = json.optInt("daily_limit").coerceAtLeast(0),
+            episodesPerSpin = json.optInt("episodes_per_spin", 3).coerceAtLeast(1),
+            episodesToNextSpin = json.optInt("episodes_to_next_spin").coerceAtLeast(0),
+            requiresCheckin = json.optBoolean("requires_checkin"),
+            prizes = prizes,
         )
     }
 

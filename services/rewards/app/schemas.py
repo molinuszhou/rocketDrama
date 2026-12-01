@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -122,6 +123,41 @@ class AdUnavailableEpisodeUnlockRequest(BaseModel):
 
 class CheckinRequest(BaseModel):
     user_id: str = Field(min_length=1, max_length=128)
+
+
+class LuckyWheelStatusRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=128)
+
+
+class LuckyWheelSpinRequest(LuckyWheelStatusRequest):
+    reference_id: UUID
+
+
+class LuckyWheelPrize(BaseModel):
+    index: int = Field(ge=0, le=5)
+    label: str
+    reward_gems: int = Field(ge=0)
+    reward_cash: str
+    probability_bps: int = Field(ge=0, le=10_000)
+
+
+class LuckyWheelState(BaseModel):
+    enabled: bool
+    spins_available: int = Field(ge=0, le=5)
+    spins_used: int = Field(ge=0, le=5)
+    daily_limit: Literal[5]
+    episodes_per_spin: Literal[3]
+    episodes_to_next_spin: int = Field(ge=0, le=3)
+    requires_checkin: Literal[False]
+    prizes: list[LuckyWheelPrize] = Field(min_length=1, max_length=6)
+
+
+class LuckyWheelResult(BaseModel):
+    action: Literal["LUCKY_WHEEL"]
+    prize_index: int = Field(ge=0, le=5)
+    gems_added: int = Field(ge=0)
+    cash_added: str
+    duplicate: bool
 
 
 class WelcomeBonusRequest(BaseModel):
@@ -329,6 +365,15 @@ class StarterQuestRequest(BaseModel):
 class ApiEnvelope(BaseModel):
     code: int = 0
     data: dict
+
+
+class LuckyWheelSpinData(BaseModel):
+    snapshot: dict[str, Any]
+    result: LuckyWheelResult
+
+
+class LuckyWheelSpinEnvelope(ApiEnvelope):
+    data: LuckyWheelSpinData
 
 
 class ApiError(BaseModel):
