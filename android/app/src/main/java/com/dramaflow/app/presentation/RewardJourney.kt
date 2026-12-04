@@ -1,12 +1,16 @@
 package com.dramaflow.app.presentation
 
-import android.content.res.ColorStateList
+import android.app.AlertDialog
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.dramaflow.app.R
 import com.dramaflow.app.rewards.RewardsApiClient
@@ -56,54 +60,131 @@ private fun DramaAppActivity.performRewardJourneyAction() {
     }
 }
 
+/**
+ * Single-goal cash-out progress banner shown on Theater: displays exact progress toward the first
+ * cash-out tier plus a direct next-action CTA pill.
+ */
 internal fun DramaAppActivity.createRewardJourneyEntry(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
-    gravity = Gravity.CENTER_VERTICAL
+    orientation = LinearLayout.VERTICAL
     setPadding(dp(14), dp(12), dp(14), dp(12))
-    background = roundedDrawable(COLOR_CARD, 18)
+    background = rocketRewardCardDrawable(18)
     isClickable = true
     isFocusable = true
-    minimumHeight = dp(64)
     setOnClickListener { openRewardJourney("theater_banner") }
-    addView(ImageView(this@createRewardJourneyEntry).apply {
-        setImageResource(R.drawable.ic_rocket_wallet)
-        imageTintList = ColorStateList.valueOf(COLOR_ACCENT)
+
+    val targetProgress = MarketFormatting.withdrawalTargetProgress(snapshot)
+    val topRow = LinearLayout(this@createRewardJourneyEntry).apply {
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    topRow.addView(ImageView(this@createRewardJourneyEntry).apply {
+        setImageResource(R.drawable.reward_cash_stack_3d)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
+        imageTintList = null
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }, LinearLayout.LayoutParams(dp(32), dp(32)))
-    addView(LinearLayout(this@createRewardJourneyEntry).apply {
+    }, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+    val textCol = LinearLayout(this@createRewardJourneyEntry).apply {
         orientation = LinearLayout.VERTICAL
+        val headline = when {
+            snapshot.ring.claimable -> t(
+                "journey_pending",
+                formatCurrencyAmount(snapshot.wallet, snapshot.ring.rewardCash, null, includeUsdReference = false),
+            )
+            targetProgress != null && targetProgress.enabled && !targetProgress.reached -> t(
+                "goal_progress_remaining",
+                formatCurrencyAmount(snapshot.wallet, targetProgress.remaining.toPlainString(), null, includeUsdReference = false),
+                formatCurrencyAmount(snapshot.wallet, targetProgress.target.toPlainString(), null, includeUsdReference = false),
+            )
+            targetProgress != null && targetProgress.enabled && targetProgress.reached -> t(
+                "goal_progress_reached",
+                formatCurrencyAmount(snapshot.wallet, targetProgress.target.toPlainString(), null, includeUsdReference = false),
+            )
+            else -> t("journey_entry_title")
+        }
         addView(TextView(this@createRewardJourneyEntry).apply {
-            text = t("journey_entry_title")
-            textSize = 15f
+            text = headline
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(COLOR_TEXT_PRIMARY)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }, matchParams())
         addView(TextView(this@createRewardJourneyEntry).apply {
-            text = if (snapshot.ring.claimable) t("journey_pending", formatCurrencyAmount(snapshot.wallet,
-                snapshot.ring.rewardCash, null, includeUsdReference = false)) else t("journey_entry_desc")
-            textSize = 12f
-            setTextColor(COLOR_TEXT_MUTED)
-            setPadding(0, dp(3), 0, 0)
+            text = if (targetProgress != null) {
+                "${formatWalletTotal(snapshot.wallet, includeUsdReference = false)} / ${formatCurrencyAmount(snapshot.wallet, targetProgress.target.toPlainString(), null, false)}"
+            } else {
+                t("journey_entry_desc")
+            }
+            textSize = 11f
+            setTextColor(COLOR_EMERALD_BRIGHT)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(2), 0, 0)
         }, matchParams())
-    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10); marginEnd = dp(8) })
-    addView(TextView(this@createRewardJourneyEntry).apply {
-        text = "›"
-        textSize = 24f
+    }
+    topRow.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        marginStart = dp(10)
+        marginEnd = dp(8)
+    })
+    topRow.addView(TextView(this@createRewardJourneyEntry).apply {
+        text = "${t("rewards")} ›"
+        textSize = 12f
+        typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setTextColor(COLOR_ACCENT)
+        setTextColor(COLOR_GOLD_DARK_INK)
+        background = rewardActionDrawable(14)
+        setPadding(dp(12), dp(7), dp(12), dp(7))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }, LinearLayout.LayoutParams(dp(20), dp(44)))
+    })
+    addView(topRow, matchParams())
+
+    if (targetProgress != null) {
+        addView(createRewardVisualProgress(targetProgress.percent, 100, COLOR_EMERALD_BRIGHT, COLOR_GOLD, 5), matchParams(top = 8))
+    }
 }
 
-internal fun DramaAppActivity.createRewardJourneyCard(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
+/** Modal host for the 3-step reward roadmap so Rewards Center stays clean and action-focused. */
+internal fun DramaAppActivity.showRewardJourneyDialog(snapshot: RewardsApiClient.Snapshot) {
+    recordUiAction("REWARD_JOURNEY_DIALOG_OPENED")
+    val dialog = AlertDialog.Builder(this).create()
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(18), dp(18), dp(14))
+        background = rewardVisualSurface(COLOR_CARD, COLOR_BACKGROUND, COLOR_CARD_STROKE, 24)
+    }
+    card.addView(createRewardJourneyCard(snapshot, onActionComplete = { dialog.dismiss() }), matchParams())
+    card.addView(TextView(this).apply {
+        text = t("close")
+        textSize = 14f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(COLOR_TEXT_MUTED)
+        minimumHeight = dp(44)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { dialog.dismiss() }
+    }, matchParams(top = 6))
+    val scroll = ScrollView(this).apply { addView(card) }
+    dialog.setView(scroll)
+    dialog.setCanceledOnTouchOutside(true)
+    dialog.show()
+    dialog.window?.apply {
+        setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+}
+
+internal fun DramaAppActivity.createRewardJourneyCard(
+    snapshot: RewardsApiClient.Snapshot,
+    onActionComplete: (() -> Unit)? = null,
+): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(16), dp(16), dp(16), dp(16))
-    background = rocketRewardCardDrawable(20)
-    addView(createRocketRewardsCardHeader(t("journey_title"), R.drawable.ic_rocket_wallet), matchParams(bottom = 6))
+    setPadding(dp(6), dp(4), dp(6), dp(4))
+    addView(createRocketRewardsCardHeader(t("journey_title"), R.drawable.reward_cash_stack_3d, tintColor = null), matchParams(bottom = 6))
     addView(TextView(this@createRewardJourneyCard).apply {
         text = t("journey_intro")
         textSize = 12f
-        setTextColor(COLOR_REWARD_MUTED)
+        setTextColor(COLOR_TEXT_MUTED)
     }, matchParams(bottom = 12))
     val starterAmount = formatCurrencyAmount(snapshot.wallet, snapshot.starterQuest.rewardCash, null, false)
     val firstDescription = if (snapshot.welcome.available) {
@@ -121,23 +202,29 @@ internal fun DramaAppActivity.createRewardJourneyCard(snapshot: RewardsApiClient
     addView(createRewardJourneyStep(3, t("journey_step_cashout"), withdrawalDescription,
         snapshot.withdrawal.eligible), matchParams(bottom = 12))
     addView(createRocketRewardsAction(rewardJourneyActionLabel(nextRewardAction(snapshot))) {
+        onActionComplete?.invoke()
         performRewardJourneyAction()
     }, matchParams())
     addView(TextView(this@createRewardJourneyCard).apply {
         text = t("journey_rules_action")
         textSize = 13f
-        setTextColor(COLOR_REWARD_ICON)
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_EMERALD_BRIGHT)
         gravity = Gravity.CENTER
         minimumHeight = dp(44)
         setPadding(dp(6), dp(8), dp(6), dp(8))
         isClickable = true
         isFocusable = true
-        setOnClickListener { recordUiAction("REWARD_JOURNEY_RULES_CLICKED"); openRocketRewardsWallet() }
+        setOnClickListener {
+            onActionComplete?.invoke()
+            recordUiAction("REWARD_JOURNEY_RULES_CLICKED")
+            openRocketRewardsWallet()
+        }
     }, matchParams())
     addView(TextView(this@createRewardJourneyCard).apply {
         text = t("journey_disclaimer")
         textSize = 11f
-        setTextColor(COLOR_REWARD_MUTED)
+        setTextColor(COLOR_TEXT_MUTED)
         setLineSpacing(dp(2).toFloat(), 1f)
     }, matchParams())
 }
@@ -147,26 +234,28 @@ private fun DramaAppActivity.createRewardJourneyStep(number: Int, title: String,
         gravity = Gravity.TOP
         addView(TextView(this@createRewardJourneyStep).apply {
             text = if (complete) "✓" else number.toString()
-            textSize = 14f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setTextColor(COLOR_INK)
-            background = roundedDrawable(if (complete) COLOR_ACCENT else COLOR_REWARD_SURFACE, 16)
+            setTextColor(if (complete) COLOR_INK else COLOR_GOLD)
+            background = roundedDrawable(if (complete) COLOR_EMERALD_BRIGHT else COLOR_SURFACE, 15).apply {
+                if (!complete) setStroke(dp(1), COLOR_GOLD_STROKE)
+            }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(30), dp(30)))
+        }, LinearLayout.LayoutParams(dp(28), dp(28)))
         addView(LinearLayout(this@createRewardJourneyStep).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@createRewardJourneyStep).apply {
                 text = title
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(COLOR_INK)
+                setTextColor(COLOR_TEXT_PRIMARY)
             }, matchParams())
             addView(TextView(this@createRewardJourneyStep).apply {
                 text = description
                 textSize = 12f
-                setTextColor(COLOR_REWARD_MUTED)
+                setTextColor(COLOR_TEXT_MUTED)
                 setPadding(0, dp(3), 0, 0)
             }, matchParams())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })

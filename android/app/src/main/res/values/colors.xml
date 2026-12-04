@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="rocket_charcoal">#15171C</color>
+    <color name="rocket_charcoal">#101217</color>
     <color name="rocket_deep_sea">@color/rocket_charcoal</color>
-    <color name="rocket_teal">#5DE0BE</color>
+    <color name="rocket_teal">#22C55E</color>
     <color name="rocket_lime">#D7F75B</color>
-    <color name="rocket_warm_white">#F5F7FB</color>
-    <color name="rocket_amber">#FFD278</color>
-    <color name="rocket_coral">#FFAA91</color>
-    <!-- Legacy resource names remain, but main actions now use mint teal rather than one lime. -->
+    <color name="rocket_warm_white">#F8FAFC</color>
+    <color name="rocket_amber">#F7DC88</color>
+    <color name="rocket_coral">#FF3B5C</color>
+    <!-- Neutral Obsidian-Charcoal base with restrained Emerald, Coral-Red, and Champagne Gold accents. -->
     <color name="surface_dark">@color/rocket_deep_sea</color>
     <color name="brand_purple">@color/rocket_lime</color>
     <color name="cloud_white">@color/rocket_deep_sea</color>

@@ -74,24 +74,38 @@ internal fun DramaAppActivity.createInlineNotice(message: String): View = TextVi
         background = roundedDrawable(COLOR_CARD, 16)
     }
 
-/** One compact row: confirmed balance, explicit extra-cash ad action and optional search. */
-internal fun DramaAppActivity.createPersistentAssetHeader(includeSearch: Boolean = false): View {
+/** One compact row: confirmed balance capsule with goal micro-bar, extra-cash ad CTA and optional search. */
+internal fun DramaAppActivity.createPersistentAssetHeader(
+    includeSearch: Boolean = false,
+    overlayOnVideo: Boolean = false,
+): View {
     val wallet = rewardsSnapshot?.wallet
-    val shell = FrameLayout(this).apply { background = pageCanvasDrawable() }
+    val targetProgress = MarketFormatting.withdrawalTargetProgress(rewardsSnapshot)
+    val shell = FrameLayout(this).apply {
+        background = if (overlayOnVideo) {
+            GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xBF0D0F14.toInt(), 0x550D0F14, Color.TRANSPARENT),
+            )
+        } else {
+            pageCanvasDrawable()
+        }
+    }
     val row = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isBaselineAligned = false
-        setPadding(dp(16), 0, dp(16), 0)
+        setPadding(dp(14), 0, dp(14), 0)
     }
-    // Brand decoration and the second hint row do not compete with real money anymore.
-    val walletChip = LinearLayout(this).apply {
+    val walletPill = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_VERTICAL
-        isBaselineAligned = false
         minimumWidth = dp(44)
         minimumHeight = dp(44)
-        background = null
-        setPadding(dp(6), 0, dp(6), 0)
+        background = roundedDrawable(if (overlayOnVideo) 0xCC161922.toInt() else COLOR_CARD, 22).apply {
+            setStroke(dp(1), COLOR_CARD_STROKE)
+        }
+        setPadding(dp(10), dp(4), dp(10), dp(4))
         isClickable = true
         isFocusable = true
         contentDescription = t("wallet_open")
@@ -104,26 +118,45 @@ internal fun DramaAppActivity.createPersistentAssetHeader(includeSearch: Boolean
             }
         }
     }
+    val balanceLine = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
+    }
     val icon = ImageView(this).apply {
         setImageResource(R.drawable.ic_rocket_banknote)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     cashBalanceAnchor = icon
-    walletChip.addView(icon, LinearLayout.LayoutParams(dp(18), dp(18)))
+    balanceLine.addView(icon, LinearLayout.LayoutParams(dp(20), dp(20)))
     val amount = TextView(this).apply {
         text = wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(COLOR_TEXT_PRIMARY)
+        setTextColor(Color.WHITE)
         maxLines = 1
         includeFontPadding = false
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         ellipsize = android.text.TextUtils.TruncateAt.END
-        setAutoSizeTextTypeUniformWithConfiguration(9, 19, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     }
     cashBalanceLabel = amount
-    walletChip.addView(amount, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(4) })
-    row.addView(walletChip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+    balanceLine.addView(amount, LinearLayout.LayoutParams(0, dp(24), 1f).apply { marginStart = dp(5) })
+    balanceLine.addView(TextView(this).apply {
+        text = "›"
+        textSize = 15f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_EMERALD_BRIGHT)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(3) })
+    walletPill.addView(balanceLine, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    if (targetProgress != null) {
+        walletPill.addView(
+            createRewardVisualProgress(targetProgress.percent, 100, COLOR_EMERALD_BRIGHT, COLOR_GOLD, 3),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(3) },
+        )
+    }
+    row.addView(walletPill, LinearLayout.LayoutParams(0, dp(44), 1f))
     val bonus = TextView(this).apply {
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -132,27 +165,25 @@ internal fun DramaAppActivity.createPersistentAssetHeader(includeSearch: Boolean
         minimumWidth = dp(44)
         minimumHeight = dp(44)
         ellipsize = android.text.TextUtils.TruncateAt.END
-        setPadding(dp(6), dp(2), dp(6), dp(2))
+        setPadding(dp(8), dp(2), dp(8), dp(2))
         contentDescription = t("bonus_cash")
         tooltipText = t("bonus_cash")
     }
     walletHeaderBoostButtons.add(bonus)
     updateWalletHeaderBoostButton(bonus)
-    bonus.setAutoSizeTextTypeUniformWithConfiguration(7, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+    bonus.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     val cooldown = ChargeCooldownRingView(this)
     walletChargeCooldownRings.add(cooldown)
     updateWalletChargeCooldownRing(cooldown)
-    // The cooldown ring occupies the existing play-icon slot, not an extra horizontal column.
     val bonusHost = FrameLayout(this).apply {
         addView(bonus, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(cooldown, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(6) })
     }
-    row.addView(bonusHost, LinearLayout.LayoutParams(dp(RocketBrowseHeaderLayoutPolicy.bonusSlotWidthDp(resources.configuration.screenWidthDp)), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(6) })
+    row.addView(bonusHost, LinearLayout.LayoutParams(dp(RocketBrowseHeaderLayoutPolicy.bonusSlotWidthDp(resources.configuration.screenWidthDp)), dp(44)).apply { marginStart = dp(8) })
     if (includeSearch) {
-        row.addView(createRocketHeaderSearchAction(), LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginStart = dp(6) })
+        row.addView(createRocketHeaderSearchAction(), LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) })
     }
     shell.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.INLINE_ROW_HEIGHT_DP), Gravity.TOP).apply { topMargin = dp(8) })
-    // System insets remain owned by the existing shared root/window policy.
     return shell
 }
 
@@ -288,25 +319,26 @@ internal fun DramaAppActivity.animateClaimedCash(previous: String, current: Stri
             background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         }
         val size = dp(112)
-        val fly = ImageView(this).apply { setImageResource(R.drawable.ic_rocket_wallet); scaleType = ImageView.ScaleType.CENTER_INSIDE; alpha = 0f }
+        val fly = ImageView(this).apply { setImageResource(R.drawable.reward_cash_stack_3d); scaleType = ImageView.ScaleType.CENTER_INSIDE; alpha = 0f }
         val rewardBadge = TextView(this).apply {
-            text = rewardText; textSize = 36f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(COLOR_SUNSET)
+            text = rewardText; textSize = 36f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(COLOR_GOLD)
+            setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0xCC000000.toInt())
             alpha = 0f; setPadding(dp(18), dp(8), dp(18), dp(8))
         }
         val halo = View(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x22D7F75B); setStroke(dp(2), COLOR_REWARD_GAIN) }; alpha = 0f
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFC42E); setStroke(dp(2), COLOR_GOLD) }; alpha = 0f
         }
         val celebrationHeight = (root.height * 0.54f).toInt().coerceAtLeast(dp(260))
         root.addView(celebration, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, celebrationHeight, Gravity.CENTER))
         celebration.addView(fly, FrameLayout.LayoutParams(size, size, Gravity.CENTER).apply { topMargin = dp(16) })
         celebration.addView(rewardBadge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { topMargin = dp(136) })
-        repeat(6) { index ->
-            val coin = ImageView(this).apply { setImageResource(R.drawable.ic_rocket_wallet); scaleType = ImageView.ScaleType.CENTER_INSIDE; alpha = 0f; tag = "cash-coin-$index" }
-            val angle = Math.toRadians((index * 60.0) - 90.0)
-            coin.translationX = kotlin.math.cos(angle).toFloat() * dp(28)
-            coin.translationY = kotlin.math.sin(angle).toFloat() * dp(28)
-            celebration.addView(coin, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
-            coin.animate().alpha(0.95f).translationX(kotlin.math.cos(angle).toFloat() * dp(118)).translationY(kotlin.math.sin(angle).toFloat() * dp(94)).setStartDelay((index * 55).toLong()).setDuration(420L).start()
+        repeat(8) { index ->
+            val coin = ImageView(this).apply { setImageResource(R.drawable.ic_checkin_cash_coin_3d); scaleType = ImageView.ScaleType.CENTER_INSIDE; alpha = 0f; tag = "cash-coin-$index" }
+            val angle = Math.toRadians((index * 45.0) - 90.0)
+            coin.translationX = kotlin.math.cos(angle).toFloat() * dp(24)
+            coin.translationY = kotlin.math.sin(angle).toFloat() * dp(24)
+            celebration.addView(coin, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
+            coin.animate().alpha(1f).translationX(kotlin.math.cos(angle).toFloat() * dp(122)).translationY(kotlin.math.sin(angle).toFloat() * dp(98)).setStartDelay((index * 45).toLong()).setDuration(420L).start()
         }
         root.addView(halo, FrameLayout.LayoutParams(dp(84), dp(84)).apply { leftMargin = (targetLocation[0] - rootLocation[0] + target.width / 2 - dp(42)); topMargin = (targetLocation[1] - rootLocation[1] + target.height / 2 - dp(42)) })
         val celebrationTop = (root.height - celebrationHeight) / 2f
@@ -345,32 +377,45 @@ internal fun DramaAppActivity.createPlayerAssetStrip(): View = LinearLayout(this
     isBaselineAligned = false
     setPadding(dp(56), 0, dp(12), 0)
     val wallet = rewardsSnapshot?.wallet
+    val targetProgress = MarketFormatting.withdrawalTargetProgress(rewardsSnapshot)
     val walletChip = LinearLayout(this@createPlayerAssetStrip).apply {
+        orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_VERTICAL
-        isBaselineAligned = false
         minimumWidth = dp(44)
         minimumHeight = dp(44)
-        setPadding(dp(8), 0, dp(8), 0)
-        background = roundedDrawable(0xCC15171C.toInt(), 22)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = roundedDrawable(0xCC161922.toInt(), 22).apply {
+            setStroke(dp(1), COLOR_CARD_STROKE)
+        }
         isClickable = true; contentDescription = t("wallet")
         setOnClickListener { wallet?.let(::showWithdrawalPage) ?: toast(t("wallet_syncing")) }
     }
+    val balanceLine = LinearLayout(this@createPlayerAssetStrip).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
+    }
     val walletIcon = ImageView(this@createPlayerAssetStrip).apply {
-        setImageResource(R.drawable.ic_rocket_wallet)
-        imageTintList = ColorStateList.valueOf(COLOR_ACCENT)
+        setImageResource(R.drawable.ic_rocket_banknote)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
     }
     cashBalanceAnchor = walletIcon
-    walletChip.addView(walletIcon, LinearLayout.LayoutParams(dp(24), dp(24)))
+    balanceLine.addView(walletIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
     val cash = TextView(this@createPlayerAssetStrip).apply {
         text = wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
-        typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_TEXT_PRIMARY)
+        typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
     }
     cashBalanceLabel = cash
-    walletChip.addView(cash, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(5) })
+    balanceLine.addView(cash, LinearLayout.LayoutParams(0, dp(22), 1f).apply { marginStart = dp(5) })
+    walletChip.addView(balanceLine, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    if (targetProgress != null) {
+        walletChip.addView(
+            createRewardVisualProgress(targetProgress.percent, 100, COLOR_EMERALD_BRIGHT, COLOR_GOLD, 3),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(2) },
+        )
+    }
     // Bound both text slots by the available width: a translated bonus label must not
     // consume the entire row and squeeze a long BRL/IDR wallet amount out of its chip.
     addView(walletChip, LinearLayout.LayoutParams(0, dp(44), 1.8f))
@@ -409,53 +454,73 @@ internal fun DramaAppActivity.createTopSafePlayerAssetStrip(): View {
 internal fun DramaAppActivity.formatGems(value: Long): String = String.format(Locale.US, "%,d", value)
 
 internal fun DramaAppActivity.createBottomNavigation(): View = LinearLayout(this).apply {
-        val lightSurface = activeTab == MainTab.TASKS && !withdrawalPageShown
-        val mutedColor = if (lightSurface) COLOR_REWARD_MUTED else COLOR_TEXT_MUTED
-        val activeColor = if (lightSurface) COLOR_REWARD_ICON else COLOR_TAB_ACTIVE
-        // A taller dock gives every tab a reliable touch target rather than a narrow text/icon strip.
-        gravity = Gravity.CENTER; setPadding(dp(12), dp(8), dp(12), dp(11))
-        background = topRoundedDrawable(if (lightSurface) COLOR_REWARD_PAGE else COLOR_BACKGROUND, 0)
-        elevation = dp(2).toFloat()
-        MainTab.entries.forEach { tab ->
-            val active = activeTab == tab
-            addView(LinearLayout(this@createBottomNavigation).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
-                setOnClickListener {
-                    if (activeTab != tab) {
-                        recordUiAction(
-                            "NAVIGATION_TAB_SELECTED",
-                            mapOf("from_tab" to activeTab.name, "to_tab" to tab.name),
-                        )
-                        // The non-immersive Discover preview owns a PSSDK Fragment. Remove it
-                        // before rendering another tab so its media surface cannot outlive the page.
-                        if (sdkPlayerShown) {
-                            releasePlayer()
-                            dismissSdkDramaPlayerIfShown()
-                            playerShown = false
-                        }
-                        if (tab == MainTab.DISCOVER) discoverPreviewPresented = false
-                        activeTab = tab
-                        renderActiveTab()
-                    }
-                }
-                val icon = ImageView(this@createBottomNavigation).apply {
-                    setImageResource(tab.iconRes)
-                    imageTintList = ColorStateList.valueOf(if (active) activeColor else mutedColor)
-                    scaleType = ImageView.ScaleType.CENTER_INSIDE
-                }
-                addView(icon, LinearLayout.LayoutParams(dp(26), dp(26)))
-                addView(TextView(this@createBottomNavigation).apply {
-                    text = t(tab.languageKey)
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    includeFontPadding = false
+        orientation = LinearLayout.VERTICAL
+        background = topRoundedDrawable(COLOR_BACKGROUND, 0)
+        elevation = dp(4).toFloat()
+        // Crisp 1dp top separator for dark cinema dock.
+        addView(View(this@createBottomNavigation).apply {
+            setBackgroundColor(COLOR_CARD_STROKE)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+        val rewardBadgeCount = MarketFormatting.actionableRewardCount(rewardsSnapshot)
+        val bar = LinearLayout(this@createBottomNavigation).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            MainTab.entries.forEach { tab ->
+                val active = activeTab == tab
+                addView(LinearLayout(this@createBottomNavigation).apply {
+                    orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                    setTextColor(if (active) activeColor else mutedColor)
-                    setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)))
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+                    isClickable = true
+                    setOnClickListener {
+                        if (activeTab != tab) {
+                            recordUiAction(
+                                "NAVIGATION_TAB_SELECTED",
+                                mapOf("from_tab" to activeTab.name, "to_tab" to tab.name),
+                            )
+                            if (sdkPlayerShown) {
+                                releasePlayer()
+                                dismissSdkDramaPlayerIfShown()
+                                playerShown = false
+                            }
+                            if (tab == MainTab.DISCOVER) discoverPreviewPresented = false
+                            activeTab = tab
+                            renderActiveTab()
+                        }
+                    }
+                    val iconHost = FrameLayout(this@createBottomNavigation).apply { clipChildren = false }
+                    val icon = ImageView(this@createBottomNavigation).apply {
+                        setImageResource(tab.iconRes)
+                        imageTintList = ColorStateList.valueOf(if (active) COLOR_TAB_ACTIVE else COLOR_TEXT_MUTED)
+                        scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    }
+                    iconHost.addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                    if (tab == MainTab.TASKS && rewardBadgeCount > 0) {
+                        iconHost.addView(TextView(this@createBottomNavigation).apply {
+                            text = if (rewardBadgeCount > 9) "9+" else rewardBadgeCount.toString()
+                            textSize = 9f
+                            typeface = Typeface.DEFAULT_BOLD
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setTextColor(Color.WHITE)
+                            background = roundedDrawable(COLOR_CORAL, 8)
+                            setPadding(dp(4), 0, dp(4), 0)
+                        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(15), Gravity.TOP or Gravity.END))
+                    }
+                    addView(iconHost, LinearLayout.LayoutParams(dp(44), dp(28)))
+                    addView(TextView(this@createBottomNavigation).apply {
+                        text = t(tab.languageKey)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        includeFontPadding = false
+                        gravity = Gravity.CENTER
+                        typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        setTextColor(if (active) COLOR_TAB_ACTIVE else COLOR_TEXT_MUTED)
+                        setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(20)))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            }
         }
+        addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
 internal fun DramaAppActivity.createSectionHeader(title: String, subtitle: String): View = LinearLayout(this).apply {

@@ -834,7 +834,7 @@ class DramaAppActivity : FragmentActivity() {
         withdrawalPageShown = false
         profileCollectionPageShown = false
         playerShown = false
-        configureCatalogWindow(lightSurface = activeTab == MainTab.TASKS)
+        configureCatalogWindow(lightSurface = false)
         gemBalanceAnchor = null
         gemBalanceLabel = null
         cashBalanceAnchor = null
@@ -868,11 +868,10 @@ class DramaAppActivity : FragmentActivity() {
             )
         }
         root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
-        // Keep the savings entry visible on the 首页 feed and 剧场 grid. The compact
-        // Home capsule sits above the provider info panel; the 剧场/我的 capsule sits
-        // just above the tab bar. Rewards keeps its own inline entry, so no overlay there.
+        // Theater already displays its dedicated top Savings Banner; keep the floating savings
+        // capsule on Home preview and Profile so it never overlaps poster titles on Theater.
         when (activeTab) {
-            MainTab.HOME, MainTab.PROFILE -> root.addView(
+            MainTab.PROFILE -> root.addView(
                 createFloatingRewardWheel(),
                 FrameLayout.LayoutParams(dp(118), dp(52), Gravity.END or Gravity.BOTTOM).apply {
                     marginEnd = dp(14)
@@ -881,9 +880,9 @@ class DramaAppActivity : FragmentActivity() {
             )
             MainTab.DISCOVER -> root.addView(
                 createFloatingRewardWheel(compact = true),
-                FrameLayout.LayoutParams(dp(108), dp(46), Gravity.START or Gravity.BOTTOM).apply {
-                    marginStart = dp(14)
-                    bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 170)
+                FrameLayout.LayoutParams(dp(116), dp(48), Gravity.END or Gravity.BOTTOM).apply {
+                    marginEnd = dp(12)
+                    bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 252)
                 },
             )
             else -> Unit
@@ -1555,16 +1554,33 @@ class DramaAppActivity : FragmentActivity() {
         colors,
     ).apply { cornerRadius = dp(radiusDp).toFloat() }
 
-    /** All primary actions share the same clean, border-free neon-green to lime treatment. */
-    internal fun primaryActionDrawable(): GradientDrawable = rewardActionDrawable()
+    /** Primary action uses crisp crimson-coral energy (TikTok/DramaBox vibe) with white bold text. */
+    internal fun primaryActionDrawable(radiusDp: Int = 24): GradientDrawable = rewardActionDrawable(radiusDp)
 
-    /** A single gradient face only: the reference uses no outline, inset frame, or button border. */
-    internal fun rewardActionDrawable(): GradientDrawable =
+    internal fun rewardActionDrawable(radiusDp: Int = 24): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(COLOR_REWARD_ACTION_START, COLOR_REWARD_ACTION_END),
+            intArrayOf(COLOR_CORAL_START, COLOR_CORAL_END),
         ).apply {
-            cornerRadius = dp(24).toFloat()
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+
+    /** Restrained emerald pill reserved specifically for cash-claim actions. */
+    internal fun emeraldActionDrawable(radiusDp: Int = 24): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xFF10B981.toInt(), 0xFF059669.toInt()),
+        ).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+
+    /** Subtle metallic gold pill reserved for VIP/Crown/Wheel moments. */
+    internal fun goldActionDrawable(radiusDp: Int = 24): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(COLOR_GOLD, COLOR_GOLD_END),
+        ).apply {
+            cornerRadius = dp(radiusDp).toFloat()
         }
 
     internal fun roundedDrawable(color: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {

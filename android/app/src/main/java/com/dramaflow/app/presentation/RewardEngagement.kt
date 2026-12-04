@@ -67,12 +67,16 @@ import java.util.UUID
 import kotlin.random.Random
 
 internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false): View {
-        val iconSize = if (compact) dp(32) else dp(36)
+        val claimable = rewardsSnapshot?.ring?.claimable == true
+        val iconSize = if (compact) dp(30) else dp(34)
         val iconBubble = FrameLayout(this).apply {
-            background = null
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(COLOR_SURFACE)
+                setStroke(dp(1), if (claimable) COLOR_EMERALD_BRIGHT else COLOR_CARD_STROKE)
+            }
             addView(ImageView(this@createFloatingRewardWheel).apply {
-                // A full-colour banknote stack is readable against both posters and video.
-                setImageResource(R.drawable.ic_rocket_banknote)
+                setImageResource(R.drawable.savings_jar)
                 imageTintList = null
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setPadding(dp(2), dp(2), dp(2), dp(2))
@@ -80,14 +84,13 @@ internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false
         }
         val label = TextView(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            textSize = if (compact) 12f else 13f
+            textSize = if (compact) 11f else 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(COLOR_TEXT_PRIMARY)
-            setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), Color.BLACK)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
-            setPadding(dp(8), 0, dp(2), 0)
+            setPadding(dp(6), 0, dp(2), 0)
             setAutoSizeTextTypeUniformWithConfiguration(9, if (compact) 12 else 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             isClickable = false
         }
@@ -95,9 +98,11 @@ internal fun DramaAppActivity.createFloatingRewardWheel(compact: Boolean = false
         val capsule = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), dp(7), dp(10), dp(7))
-            background = null
-            elevation = 0f
+            setPadding(dp(6), dp(5), dp(10), dp(5))
+            background = roundedDrawable(0xE6181B22.toInt(), 24).apply {
+                setStroke(dp(1), if (claimable) COLOR_EMERALD_BRIGHT else COLOR_CARD_STROKE)
+            }
+            elevation = dp(6).toFloat()
             isClickable = true
             contentDescription = t("reward_piggy_title")
             setOnClickListener {
@@ -214,7 +219,7 @@ internal fun DramaAppActivity.updatePlayerWalletBoostButton(button: TextView) {
         button.textSize = 14f
         setBonusCashChest(button, sizeDp = 22)
         button.compoundDrawablePadding = dp(4)
-        button.setTextColor(COLOR_INK)
+        button.setTextColor(COLOR_GOLD_DARK_INK)
         button.background = primaryActionDrawable()
         button.alpha = if (available) 1f else 0.72f
         button.isClickable = available
@@ -231,7 +236,7 @@ internal fun DramaAppActivity.updateWalletHeaderBoostButton(button: TextView) {
         // Use the same compact play mark on every explicit ad-reward entry.
         setBonusCashChest(button, sizeDp = 22)
         button.compoundDrawablePadding = dp(4)
-        button.setTextColor(COLOR_INK)
+        button.setTextColor(COLOR_GOLD_DARK_INK)
         button.background = primaryActionDrawable()
         button.alpha = if (available) 1f else 0.72f
         button.isClickable = available
@@ -241,7 +246,7 @@ internal fun DramaAppActivity.updateWalletHeaderBoostButton(button: TextView) {
 private fun DramaAppActivity.setBonusCashChest(button: TextView, sizeDp: Int) {
     val chest = getDrawable(R.drawable.ic_rocket_play)?.mutate() ?: return
     val size = dp(sizeDp)
-    chest.setTint(COLOR_INK)
+    chest.setTint(COLOR_GOLD_DARK_INK)
     chest.setBounds(0, 0, size, size)
     button.setCompoundDrawables(chest, null, null, null)
 }
@@ -301,7 +306,7 @@ internal fun DramaAppActivity.updateFloatingRewardWheel(label: TextView) {
             }
             ring.claimable -> {
                 label.text = formatCurrencyAmount(wallet, ring.rewardCash, null, false)
-                label.setTextColor(COLOR_ACCENT)
+                label.setTextColor(COLOR_EMERALD_BRIGHT)
             }
             (ring.rewardCash.toDoubleOrNull() ?: 0.0) > 0.0 -> {
                 label.text = formatCurrencyAmount(wallet, ring.rewardCash, null, false)
@@ -551,38 +556,49 @@ internal fun DramaAppActivity.requestWalletReleaseBoost() {
         })
     }
 
-/** Acknowledge the earned amount first; the wallet flight begins only after this confirmation. */
+/** Acknowledge the earned amount first; the 3D cash flight begins only after confirmation. */
 internal fun DramaAppActivity.showCashRewardReceipt(amount: String, onConfirmed: () -> Unit = {}) {
     val dialog = AlertDialog.Builder(this).create()
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(24), dp(24), dp(24), dp(20))
-        background = gradientDrawable(intArrayOf(COLOR_CARD, 0xFF192820.toInt()), 28)
+        background = rewardVisualSurface(0xFF1F232F.toInt(), COLOR_BACKGROUND, COLOR_CARD_STROKE, 26)
     }
     card.addView(TextView(this).apply {
         text = t("cash_reward_received_title")
-        textSize = 21f
+        textSize = 20f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setTextColor(COLOR_TEXT_PRIMARY)
     })
+    val iconHost = FrameLayout(this).apply {
+        addView(View(this@showCashRewardReceipt).apply {
+            background = GradientDrawable().apply {
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = dp(58).toFloat()
+                colors = intArrayOf(0x66FFC42E, 0x00FFC42E)
+            }
+        }, FrameLayout.LayoutParams(dp(116), dp(116), Gravity.CENTER))
+    }
     val rewardIcon = ImageView(this).apply {
-        setImageResource(R.drawable.ic_rocket_wallet)
+        setImageResource(R.drawable.reward_cash_stack_3d)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
         alpha = 0f
-        scaleX = 0.55f
-        scaleY = 0.55f
+        scaleX = 0.45f
+        scaleY = 0.45f
     }
-    card.addView(rewardIcon, LinearLayout.LayoutParams(dp(92), dp(92)).apply { topMargin = dp(12) })
+    iconHost.addView(rewardIcon, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))
+    card.addView(iconHost, LinearLayout.LayoutParams(dp(116), dp(116)).apply { topMargin = dp(8) })
     val value = TextView(this).apply {
         text = amount
         textSize = 40f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setTextColor(COLOR_SUNSET)
+        setTextColor(COLOR_GOLD)
+        setShadowLayer(dp(4).toFloat(), 0f, dp(2).toFloat(), 0x88000000.toInt())
         alpha = 0f
-        setPadding(0, dp(3), 0, dp(2))
+        setPadding(0, dp(2), 0, dp(4))
     }
     card.addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     card.addView(TextView(this).apply {
@@ -598,7 +614,7 @@ internal fun DramaAppActivity.showCashRewardReceipt(amount: String, onConfirmed:
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setTextColor(COLOR_REWARD_ACTION_TEXT)
-        background = primaryActionDrawable()
+        background = primaryActionDrawable(16)
         setPadding(0, dp(13), 0, dp(13))
         isClickable = true
         setOnClickListener {
@@ -615,15 +631,12 @@ internal fun DramaAppActivity.showCashRewardReceipt(amount: String, onConfirmed:
     dialog.show()
     dialog.window?.apply {
         setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-        decorView.setBackgroundColor(Color.TRANSPARENT)
-        clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        attributes = attributes.apply { dimAmount = 0f }
         setLayout((resources.displayMetrics.widthPixels * 0.86f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
-    rewardIcon.animate().alpha(1f).scaleX(1.14f).scaleY(1.14f).setDuration(260L).withEndAction {
-        rewardIcon.animate().scaleX(1f).scaleY(1f).setDuration(170L).start()
+    rewardIcon.animate().alpha(1f).scaleX(1.16f).scaleY(1.16f).setDuration(280L).withEndAction {
+        rewardIcon.animate().scaleX(1f).scaleY(1f).setDuration(180L).start()
     }.start()
-    value.animate().alpha(1f).translationY(-dp(4).toFloat()).setStartDelay(130L).setDuration(260L).start()
+    value.animate().alpha(1f).translationY(-dp(4).toFloat()).setStartDelay(120L).setDuration(260L).start()
 }
 
 internal fun DramaAppActivity.showGemsExchangeDialog(wallet: RewardsApiClient.Wallet) {

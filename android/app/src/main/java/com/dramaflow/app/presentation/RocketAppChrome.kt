@@ -16,6 +16,9 @@ internal fun DramaAppActivity.createRocketHeaderSearchAction(): View = ImageView
     imageTintList = ColorStateList.valueOf(COLOR_TEXT_PRIMARY)
     scaleType = ImageView.ScaleType.CENTER_INSIDE
     setPadding(dp(11), dp(11), dp(11), dp(11))
+    background = roundedDrawable(0xB3171A23.toInt(), 22).apply {
+        setStroke(dp(1), COLOR_CARD_STROKE)
+    }
     contentDescription = t("search")
     isClickable = true
     isFocusable = true
@@ -23,17 +26,16 @@ internal fun DramaAppActivity.createRocketHeaderSearchAction(): View = ImageView
 }
 
 /**
- * Layout-only integration seam for the provider's real Home preview. Its rendering branch
- * clears the catalogue root, so the loading-page header cannot survive that replacement.
- * Reserve the header above the video rather than covering provider controls with it.
+ * Layout-only integration seam for the provider's real Home preview. Full-bleed vertical video
+ * fills up to the top edge while a translucent gradient header overlays balance and search.
  * This helper does not create/remove Fragments, change playback, or modify bottom margins.
  */
 internal fun DramaAppActivity.attachRocketDiscoverPreviewAssetHeader(previewContainer: View) {
     val params = previewContainer.layoutParams as? FrameLayout.LayoutParams ?: return
-    params.topMargin = dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP)
+    params.topMargin = 0
     previewContainer.layoutParams = params
     root.addView(
-        createPersistentAssetHeader(includeSearch = true),
+        createPersistentAssetHeader(includeSearch = true, overlayOnVideo = true),
         FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP),

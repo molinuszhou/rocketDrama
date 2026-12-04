@@ -4,7 +4,7 @@ package com.dramaflow.app.presentation
 internal const val MAX_CATALOG_GENRES = 6
 internal const val SHELF_ITEM_LIMIT = 6
 internal const val FREE_EPISODES = 3
-internal const val BOTTOM_NAV_HEIGHT_DP = 82
+internal const val BOTTOM_NAV_HEIGHT_DP = 68
 // Mirrors the current production first damping-tier policy (2,900,000 reward progress units).
 // Debug builds deliberately bypass this threshold to make the disclosure easy to review.
 internal const val FIRST_DAMPING_TIER_NOTICE_THRESHOLD_UNITS = 2_900_000L
@@ -72,37 +72,51 @@ internal const val PENDING_INTERSTITIAL_INCENTIVE_STAGE = "pending_interstitial_
 internal const val PENDING_INTERSTITIAL_INCENTIVE_SAVED_AT_MILLIS = "pending_interstitial_incentive_saved_at_millis"
 internal const val PENDING_INTERSTITIAL_INCENTIVE_MAX_AGE_MILLIS = 3 * 24 * 60 * 60 * 1_000L
 internal const val TAG = "JoyeDramaPlayer"
-// rocketdrama: approved neutral charcoal / lime system. Legacy names stay as aliases
-// so visual changes cannot affect preferences, event IDs, or reward policy constants.
-internal const val COLOR_BACKGROUND = 0xFF15171C.toInt()
-internal const val COLOR_CARD = 0xFF23262D.toInt()
-internal const val COLOR_SURFACE = 0xFF30343D.toInt()
-internal const val COLOR_ACCENT = 0xFF5DE0BE.toInt()
-internal const val COLOR_PURPLE = COLOR_ACCENT
+// Obsidian-Charcoal base with restrained multi-color accents (Emerald cash, Coral-Red entertainment, Champagne Gold VIP).
+// Base surfaces stay clean neutral dark grey/black; green is strictly an accent, never a swamp background.
+internal const val COLOR_BACKGROUND = 0xFF101217.toInt()
+internal const val COLOR_CARD = 0xFF181B22.toInt()
+internal const val COLOR_CARD_STROKE = 0xFF272C38.toInt()
+internal const val COLOR_SURFACE = 0xFF222631.toInt()
+internal const val COLOR_ACCENT = 0xFF22C55E.toInt()
+internal const val COLOR_EMERALD_BRIGHT = 0xFF34D399.toInt()
+internal const val COLOR_EMERALD_END = 0xFF10B981.toInt()
+internal const val COLOR_EMERALD_DEEP = 0xFF101217.toInt()
+internal const val COLOR_EMERALD_SURFACE = 0xFF1B2028.toInt()
+internal const val COLOR_EMERALD_STROKE = 0xFF2E3545.toInt()
+internal const val COLOR_EMERALD_DARK_INK = 0xFFFFFFFF.toInt()
+internal const val COLOR_CORAL_START = 0xFFD7F75B.toInt()
+internal const val COLOR_CORAL_END = 0xFFB5EC46.toInt()
+internal const val COLOR_VIOLET = 0xFF8B5CF6.toInt()
+internal const val COLOR_GOLD = 0xFFF5D77F.toInt()
+internal const val COLOR_GOLD_END = 0xFFE5BE56.toInt()
+internal const val COLOR_GOLD_DARK_INK = 0xFF101217.toInt()
+internal const val COLOR_GOLD_SURFACE = 0xFF24211A.toInt()
+internal const val COLOR_GOLD_STROKE = 0xFF4C3F23.toInt()
+internal const val COLOR_PURPLE = COLOR_VIOLET
 internal const val COLOR_TAB_ACTIVE = 0xFFD7F75B.toInt()
 internal const val COLOR_INK = COLOR_BACKGROUND
 internal const val COLOR_PLUM = COLOR_CARD
-internal const val COLOR_CORAL = 0xFFFFAA91.toInt()
-internal const val COLOR_SUNSET = COLOR_ACCENT
-internal const val COLOR_REWARD_GAIN = COLOR_ACCENT
-internal const val COLOR_REWARD_ACTION_START = COLOR_ACCENT
-internal const val COLOR_REWARD_ACTION_END = 0xFFBAF4D8.toInt()
-internal const val COLOR_REWARD_ACTION_TEXT = COLOR_INK
-internal const val COLOR_FLOATING_GOLD = 0xFFFFD278.toInt()
-internal const val COLOR_CROWN_CURRENT_SURFACE = 0xFFE8FFF6.toInt()
-internal const val COLOR_CROWN_CASH = 0xFF176B56.toInt()
-internal const val COLOR_CHECKIN_TODAY_SURFACE = COLOR_SUNSET
-internal const val COLOR_HOME_EPISODE_GOLD = COLOR_ACCENT
-internal const val COLOR_AQUA = 0xFFA6DEEF.toInt()
+internal const val COLOR_CORAL = 0xFFFF4757.toInt()
+internal const val COLOR_SUNSET = COLOR_CORAL_END
+internal const val COLOR_REWARD_GAIN = COLOR_EMERALD_BRIGHT
+internal const val COLOR_REWARD_ACTION_START = COLOR_CORAL_START
+internal const val COLOR_REWARD_ACTION_END = COLOR_CORAL_END
+internal const val COLOR_REWARD_ACTION_TEXT = COLOR_GOLD_DARK_INK
+internal const val COLOR_FLOATING_GOLD = COLOR_GOLD
+internal const val COLOR_CROWN_CURRENT_SURFACE = 0xFF222531.toInt()
+internal const val COLOR_CROWN_CASH = COLOR_EMERALD_BRIGHT
+internal const val COLOR_CHECKIN_TODAY_SURFACE = COLOR_CORAL_START
+internal const val COLOR_HOME_EPISODE_GOLD = COLOR_GOLD
+internal const val COLOR_AQUA = 0xFF38BDF8.toInt()
 internal const val COLOR_MIST_BLUE = COLOR_CARD
 internal const val COLOR_WARM_PEACH = COLOR_SURFACE
-internal const val COLOR_TEXT_PRIMARY = 0xFFF5F7FB.toInt()
-internal const val COLOR_TEXT_MUTED = 0xFFA6ADB9.toInt()
-// Light rewards surfaces have their own contrast-safe tokens. Never switch global
-// text colours depending on navigation state: player and ad callbacks stay stable.
-internal const val COLOR_REWARD_PAGE = 0xFFFFFFFF.toInt()
-internal const val COLOR_REWARD_CARD = 0xFFFFFFFF.toInt()
-internal const val COLOR_REWARD_SURFACE = 0xFFF6F7F9.toInt()
-internal const val COLOR_REWARD_MUTED = 0xFF68707C.toInt()
-internal const val COLOR_REWARD_ICON = 0xFF526A19.toInt()
-internal const val COLOR_REWARD_OUTLINE = 0xFFE5E7EB.toInt()
+internal const val COLOR_TEXT_PRIMARY = 0xFFF8FAFC.toInt()
+internal const val COLOR_TEXT_MUTED = 0xFF94A3B8.toInt()
+// Unified neutral obsidian rewards surface.
+internal const val COLOR_REWARD_PAGE = COLOR_BACKGROUND
+internal const val COLOR_REWARD_CARD = COLOR_CARD
+internal const val COLOR_REWARD_SURFACE = COLOR_SURFACE
+internal const val COLOR_REWARD_MUTED = COLOR_TEXT_MUTED
+internal const val COLOR_REWARD_ICON = COLOR_GOLD
+internal const val COLOR_REWARD_OUTLINE = COLOR_CARD_STROKE

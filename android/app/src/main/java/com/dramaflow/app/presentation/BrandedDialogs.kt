@@ -27,7 +27,7 @@ internal fun DramaAppActivity.showBrandedChoiceDialog(
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(22), dp(22), dp(22), dp(18))
-        background = gradientDrawable(intArrayOf(COLOR_CARD, COLOR_SURFACE), 26)
+        background = rewardVisualSurface(COLOR_CARD, COLOR_BACKGROUND, COLOR_CARD_STROKE, 24)
     }
     card.addView(TextView(this).apply {
         text = title
@@ -77,7 +77,7 @@ internal fun DramaAppActivity.showBrandedOptionsDialog(
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(22), dp(22), dp(22), dp(16))
-        background = gradientDrawable(intArrayOf(COLOR_CARD, COLOR_SURFACE), 26)
+        background = rewardVisualSurface(COLOR_CARD, COLOR_BACKGROUND, COLOR_CARD_STROKE, 24)
     }
     card.addView(TextView(this).apply {
         text = title
@@ -126,7 +126,7 @@ internal fun DramaAppActivity.showBrandedInputDialog(
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(22), dp(22), dp(22), dp(18))
-        background = gradientDrawable(intArrayOf(COLOR_CARD, COLOR_SURFACE), 26)
+        background = rewardVisualSurface(COLOR_CARD, COLOR_BACKGROUND, COLOR_CARD_STROKE, 24)
     }
     card.addView(TextView(this).apply { text = title; textSize = 21f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_TEXT_PRIMARY) })
     if (message.isNotBlank()) card.addView(TextView(this).apply { text = message; textSize = 13f; setTextColor(COLOR_TEXT_MUTED); setPadding(0, dp(8), 0, dp(13)) })

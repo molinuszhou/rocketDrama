@@ -2,15 +2,15 @@ package com.dramaflow.app.presentation
 
 /** Visual-only palette. Sector order must never be used as odds or as a reward selector. */
 internal object RewardVisualPalette {
-    const val TEAL = 0xFF5DE0BE.toInt()
-    const val MINT = 0xFFBAF4D8.toInt()
-    const val GOLD = 0xFFFFD278.toInt()
-    const val CORAL = 0xFFFFAA91.toInt()
-    const val LAVENDER = 0xFFC9B7F5.toInt()
-    const val SKY = 0xFFA6DEEF.toInt()
-    const val INK = 0xFF15171C.toInt()
-    const val DEEP_TEAL = 0xFF176B56.toInt()
-    const val CREAM = 0xFFFFFAEF.toInt()
+    const val TEAL = 0xFF34D399.toInt()
+    const val MINT = 0xFF6EE7B7.toInt()
+    const val GOLD = 0xFFF7DC88.toInt()
+    const val CORAL = 0xFFFF927A.toInt()
+    const val LAVENDER = 0xFFFFDF73.toInt()
+    const val SKY = 0xFF7DD3FC.toInt()
+    const val INK = 0xFF0D0F14.toInt()
+    const val DEEP_TEAL = 0xFF0B3B2E.toInt()
+    const val CREAM = 0xFFFFF8E1.toInt()
 
     private val sectors = intArrayOf(TEAL, GOLD, MINT, CORAL, LAVENDER, SKY)
     fun wheelSectorColor(index: Int): Int = sectors[Math.floorMod(index, sectors.size)]

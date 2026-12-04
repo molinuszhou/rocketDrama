@@ -1,16 +1,15 @@
 package com.dramaflow.app.presentation
 
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import com.dramaflow.app.rewards.RewardsApiClient
 import java.math.BigDecimal
@@ -20,25 +19,43 @@ import java.math.RoundingMode
 private const val WITHDRAWAL_SUPPORT_EMAIL = "support@xuanfeather.com"
 
 /**
- * Renders the server-issued cash-out tiers. The client deliberately keeps no multiplier
- * ladder: amount, status and missing qualifications all come from the Rewards service.
+ * Renders the server-issued cash-out tiers as a clean 2-column financial card grid.
+ * Amounts, status, and missing qualifications come strictly from the Rewards service.
  */
 internal fun DramaAppActivity.createWithdrawalTierSection(
     wallet: RewardsApiClient.Wallet,
     withdrawal: RewardsApiClient.Withdrawal,
 ): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    addView(withdrawalSectionTitle(t("withdrawal_tiers_title")), matchParams(bottom = 8))
+    setPadding(dp(16), dp(14), dp(16), dp(14))
+    background = rocketRewardCardDrawable(20)
+    addView(withdrawalSectionTitle(t("withdrawal_tiers_title")), matchParams(bottom = 10))
     if (withdrawal.tiers.isEmpty()) {
         addView(TextView(this@createWithdrawalTierSection).apply {
             text = t("withdrawal_no_tiers")
             textSize = 13f
             setTextColor(COLOR_TEXT_MUTED)
-        }, matchParams(bottom = 8))
+        }, matchParams(bottom = 6))
         return@apply
     }
-    withdrawal.tiers.forEach { tier ->
-        addView(createWithdrawalTierCard(wallet, tier), matchParams(bottom = 8))
+    val singleColumn = resources.configuration.fontScale > 1.3f || resources.configuration.screenWidthDp < 330
+    if (singleColumn) {
+        withdrawal.tiers.forEachIndexed { idx, tier ->
+            addView(createWithdrawalTierCard(wallet, tier), matchParams(bottom = if (idx < withdrawal.tiers.lastIndex) 8 else 0))
+        }
+    } else {
+        withdrawal.tiers.chunked(2).forEachIndexed { rowIdx, pair ->
+            val row = LinearLayout(this@createWithdrawalTierSection).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEachIndexed { idx, tier ->
+                row.addView(createWithdrawalTierCard(wallet, tier), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (idx == 0 && pair.size > 1) marginEnd = dp(8)
+                })
+            }
+            if (pair.size == 1) {
+                row.addView(View(this@createWithdrawalTierSection), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(8) })
+            }
+            addView(row, matchParams(bottom = if (rowIdx < (withdrawal.tiers.size - 1) / 2) 8 else 0))
+        }
     }
 }
 
@@ -47,72 +64,101 @@ private fun DramaAppActivity.createWithdrawalTierCard(
     tier: RewardsApiClient.WithdrawalTier,
 ): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(14), dp(12), dp(14), dp(12))
-    background = roundedDrawable(if (tier.eligible) 0x2ED7F75B else 0x16FFFFFF, 16)
-    val header = LinearLayout(this@createWithdrawalTierCard).apply { gravity = Gravity.CENTER_VERTICAL }
-    header.addView(TextView(this@createWithdrawalTierCard).apply {
-        text = formatCurrencyAmount(wallet, tier.amount, tier.amountUsdReference, includeUsdReference = false)
-        textSize = 21f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(if (tier.eligible) COLOR_SUNSET else Color.WHITE)
-        maxLines = 1
-        // IDR/BRL amounts are longer than the USD copy the mock used; shrink instead
-        // of ellipsizing a real cash figure next to the status chip.
-        setAutoSizeTextTypeUniformWithConfiguration(13, 21, 1, TypedValue.COMPLEX_UNIT_SP)
-        ellipsize = android.text.TextUtils.TruncateAt.END
-    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    header.addView(TextView(this@createWithdrawalTierCard).apply {
+    setPadding(dp(12), dp(12), dp(12), dp(12))
+    val inFlight = tier.status == "PENDING_REVIEW" || tier.status == "PROCESSING"
+    val paid = tier.status == "PAID"
+    background = when {
+        tier.eligible && !inFlight -> rewardVisualSurface(0xFF33240B.toInt(), 0xFF1F1A12.toInt(), COLOR_GOLD, 16)
+        paid -> rewardVisualSurface(COLOR_EMERALD_SURFACE, COLOR_SURFACE, COLOR_EMERALD_STROKE, 16)
+        else -> roundedDrawable(COLOR_SURFACE, 16).apply { setStroke(dp(1), COLOR_CARD_STROKE) }
+    }
+    isClickable = true
+    isFocusable = true
+    setOnClickListener { showWithdrawalTierDialog(wallet, tier) }
+
+    // Status pill
+    addView(TextView(this@createWithdrawalTierCard).apply {
         text = withdrawalStatusText(tier.status)
-        textSize = 11f
+        textSize = 10f
         typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        setTextColor(if (tier.eligible) COLOR_REWARD_ACTION_TEXT else COLOR_TEXT_MUTED)
-        background = if (tier.eligible) primaryActionDrawable() else roundedDrawable(0x22FFFFFF, 10)
-        setPadding(dp(8), dp(3), dp(8), dp(3))
-    })
-    addView(header)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setTextColor(
+            when {
+                tier.eligible && !inFlight -> COLOR_GOLD_DARK_INK
+                paid -> COLOR_EMERALD_BRIGHT
+                inFlight -> COLOR_GOLD
+                else -> COLOR_TEXT_MUTED
+            }
+        )
+        background = when {
+            tier.eligible && !inFlight -> rewardActionDrawable(8)
+            paid -> roundedDrawable(0x2610B981, 8)
+            inFlight -> roundedDrawable(0x26FFC42E, 8)
+            else -> roundedDrawable(0x18FFFFFF, 8)
+        }
+        setPadding(dp(7), dp(3), dp(7), dp(3))
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+    // Cash amount
+    addView(TextView(this@createWithdrawalTierCard).apply {
+        text = formatCurrencyAmount(wallet, tier.amount, tier.amountUsdReference, includeUsdReference = false)
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(if (tier.eligible && !inFlight) COLOR_GOLD else COLOR_TEXT_PRIMARY)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        includeFontPadding = false
+        setAutoSizeTextTypeUniformWithConfiguration(13, 22, 1, TypedValue.COMPLEX_UNIT_SP)
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)).apply { topMargin = dp(8) })
 
     val amount = tier.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO
     val balance = wallet.cashWallet.toBigDecimalOrNull() ?: BigDecimal.ZERO
     val percent = if (amount.signum() > 0) {
         balance.multiply(BigDecimal(100)).divide(amount, 0, RoundingMode.DOWN).toInt().coerceIn(0, 100)
     } else 0
-    addView(ProgressBar(this@createWithdrawalTierCard, null, android.R.attr.progressBarStyleHorizontal).apply {
-        max = 100
-        progress = percent
-        progressTintList = ColorStateList.valueOf(if (tier.eligible) COLOR_SUNSET else COLOR_ACCENT)
-        backgroundTintList = ColorStateList.valueOf(0x33FFFFFF)
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(8) })
+    addView(
+        createRewardVisualProgress(
+            percent,
+            100,
+            if (tier.eligible) COLOR_GOLD else COLOR_ACCENT,
+            if (tier.eligible) COLOR_GOLD_END else COLOR_EMERALD_BRIGHT,
+            5,
+        ),
+        matchParams(top = 6),
+    )
 
     val unmet = tier.missing.filter { it.key != "balance" }
-    if (unmet.isNotEmpty()) {
-        addView(TextView(this@createWithdrawalTierCard).apply {
-            text = unmet.joinToString(" · ") { "${qualificationLabel(it.key)} ${it.current}/${it.target}" }
-            textSize = 12f
-            setTextColor(COLOR_TEXT_MUTED)
-            setPadding(0, dp(6), 0, 0)
-        })
-    }
+    addView(TextView(this@createWithdrawalTierCard).apply {
+        text = if (unmet.isNotEmpty()) {
+            unmet.first().let { "${qualificationLabel(it.key)} ${it.current}/${it.target}" }
+        } else {
+            "$percent%"
+        }
+        textSize = 11f
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setTextColor(if (tier.eligible) COLOR_GOLD else COLOR_TEXT_MUTED)
+        setPadding(0, dp(5), 0, 0)
+    }, matchParams())
 
-    val inFlight = tier.status == "PENDING_REVIEW" || tier.status == "PROCESSING"
     addView(TextView(this@createWithdrawalTierCard).apply {
         text = when {
             inFlight -> withdrawalStatusText(tier.status)
-            tier.status == "PAID" -> t("withdrawal_status_paid")
+            paid -> t("withdrawal_status_paid")
             tier.eligible -> t("withdraw")
             else -> t("continue_earning")
         }
-        textSize = 13f
+        textSize = 12f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
         includeFontPadding = false
-        setTextColor(if (tier.eligible && !inFlight) COLOR_REWARD_ACTION_TEXT else Color.WHITE)
-        background = if (tier.eligible && !inFlight) primaryActionDrawable() else roundedDrawable(0x26FFFFFF, 12)
-        minimumHeight = dp(40)
-        setPadding(dp(10), dp(8), dp(10), dp(8))
-        isClickable = true
-        setOnClickListener { showWithdrawalTierDialog(wallet, tier) }
-    }, matchParams(top = 10))
+        setTextColor(if (tier.eligible && !inFlight) COLOR_GOLD_DARK_INK else COLOR_TEXT_PRIMARY)
+        background = if (tier.eligible && !inFlight) primaryActionDrawable(10) else roundedDrawable(0x1FFFFFFF, 10)
+        minimumHeight = dp(34)
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+    }, matchParams(top = 8))
 }
 
 internal fun DramaAppActivity.createWithdrawalQualificationSection(
@@ -120,23 +166,28 @@ internal fun DramaAppActivity.createWithdrawalQualificationSection(
     withdrawal: RewardsApiClient.Withdrawal,
 ): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    addView(withdrawalSectionTitle(t("withdrawal_qualification_title")), matchParams(bottom = 8))
+    setPadding(dp(16), dp(14), dp(16), dp(14))
+    background = rocketRewardCardDrawable(20)
+    addView(withdrawalSectionTitle(t("withdrawal_qualification_title")), matchParams(bottom = 10))
     if (withdrawal.qualification.isEmpty()) return@apply
-    withdrawal.qualification.forEach { item ->
+    withdrawal.qualification.forEachIndexed { index, item ->
         val row = LinearLayout(this@createWithdrawalQualificationSection).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = roundedDrawable(0x14FFFFFF, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundedDrawable(if (item.met) COLOR_EMERALD_SURFACE else COLOR_SURFACE, 14).apply {
+                setStroke(dp(1), if (item.met) COLOR_EMERALD_STROKE else COLOR_CARD_STROKE)
+            }
             addView(TextView(this@createWithdrawalQualificationSection).apply {
                 text = if (item.met) "✓" else "○"
-                textSize = 15f
+                textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setTextColor(if (item.met) COLOR_ACCENT else COLOR_TEXT_MUTED)
-            }, LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT))
+                setTextColor(if (item.met) COLOR_INK else COLOR_TEXT_MUTED)
+                background = roundedDrawable(if (item.met) COLOR_EMERALD_BRIGHT else 0x22FFFFFF, 12)
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
             addView(LinearLayout(this@createWithdrawalQualificationSection).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), 0, 0, 0)
+                setPadding(dp(10), 0, dp(8), 0)
                 addView(TextView(this@createWithdrawalQualificationSection).apply {
                     text = qualificationLabel(item.key)
                     textSize = 13f
@@ -146,11 +197,12 @@ internal fun DramaAppActivity.createWithdrawalQualificationSection(
                 addView(TextView(this@createWithdrawalQualificationSection).apply {
                     text = qualificationProgressText(wallet, item)
                     textSize = 11f
-                    setTextColor(if (item.met) COLOR_ACCENT else COLOR_TEXT_MUTED)
+                    setTextColor(if (item.met) COLOR_EMERALD_BRIGHT else COLOR_TEXT_MUTED)
+                    setPadding(0, dp(2), 0, 0)
                 })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        addView(row, matchParams(bottom = 6))
+        addView(row, matchParams(bottom = if (index < withdrawal.qualification.lastIndex) 7 else 0))
     }
 }
 
@@ -161,79 +213,85 @@ internal fun DramaAppActivity.createWithdrawalTimelineSection(
 ): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     val request = withdrawal.activeRequest ?: withdrawal.history.firstOrNull() ?: return@apply
+    setPadding(dp(16), dp(14), dp(16), dp(14))
+    background = rocketRewardCardDrawable(20)
     addView(withdrawalSectionTitle(t("withdrawal_timeline_title")), matchParams(bottom = 8))
-    addView(LinearLayout(this@createWithdrawalTimelineSection).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        background = roundedDrawable(0x16FFFFFF, 16)
-        addView(TextView(this@createWithdrawalTimelineSection).apply {
-            text = formatCurrencyAmount(wallet, request.amount, null, includeUsdReference = false)
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-        }, matchParams(bottom = 8))
-        request.timeline.forEach { step ->
-            val row = LinearLayout(this@createWithdrawalTimelineSection).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(4), 0, dp(4))
-                addView(TextView(this@createWithdrawalTimelineSection).apply {
-                    text = when (step.state) {
-                        "DONE" -> "✓"
-                        "CURRENT" -> "•"
-                        "FAILED" -> "!"
-                        else -> "○"
-                    }
-                    textSize = 14f
-                    typeface = Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    setTextColor(
-                        when (step.state) {
-                            "DONE" -> COLOR_ACCENT
-                            "CURRENT" -> COLOR_SUNSET
-                            "FAILED" -> COLOR_SUNSET
-                            else -> COLOR_TEXT_MUTED
-                        }
-                    )
-                }, LinearLayout.LayoutParams(dp(22), ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(TextView(this@createWithdrawalTimelineSection).apply {
-                    text = withdrawalStepLabel(step.key, step.label)
-                    textSize = 13f
-                    typeface = if (step.state == "CURRENT" || step.state == "FAILED") Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                    setTextColor(
-                        when (step.state) {
-                            "DONE", "CURRENT" -> COLOR_TEXT_PRIMARY
-                            "FAILED" -> COLOR_SUNSET
-                            else -> COLOR_TEXT_MUTED
-                        }
-                    )
-                    setPadding(dp(8), 0, 0, 0)
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            }
-            addView(row)
-        }
-        if (request.status == "REJECTED") {
-            if (request.failureReason.isNotBlank()) {
-                addView(TextView(this@createWithdrawalTimelineSection).apply {
-                    text = "${t("withdrawal_failure_reason")}: ${request.failureReason}"
-                    textSize = 12f
-                    setTextColor(COLOR_SUNSET)
-                    setPadding(0, dp(8), 0, 0)
-                })
-            }
+    addView(TextView(this@createWithdrawalTimelineSection).apply {
+        text = formatCurrencyAmount(wallet, request.amount, null, includeUsdReference = false)
+        textSize = 22f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_GOLD)
+    }, matchParams(bottom = 8))
+    request.timeline.forEach { step ->
+        val row = LinearLayout(this@createWithdrawalTimelineSection).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(5))
             addView(TextView(this@createWithdrawalTimelineSection).apply {
-                text = t("withdrawal_support")
-                textSize = 13f
+                text = when (step.state) {
+                    "DONE" -> "✓"
+                    "CURRENT" -> "•"
+                    "FAILED" -> "!"
+                    else -> "○"
+                }
+                textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setTextColor(COLOR_REWARD_ACTION_TEXT)
-                background = primaryActionDrawable()
-                isClickable = true
-                minimumHeight = dp(40)
-                setPadding(dp(12), dp(9), dp(12), dp(9))
-                setOnClickListener { showWithdrawalSupportDialog(request) }
-            }, matchParams(top = 10))
+                setTextColor(
+                    when (step.state) {
+                        "DONE" -> COLOR_INK
+                        "CURRENT" -> COLOR_GOLD_DARK_INK
+                        "FAILED" -> Color.WHITE
+                        else -> COLOR_TEXT_MUTED
+                    }
+                )
+                background = roundedDrawable(
+                    when (step.state) {
+                        "DONE" -> COLOR_EMERALD_BRIGHT
+                        "CURRENT" -> COLOR_GOLD
+                        "FAILED" -> COLOR_CORAL
+                        else -> COLOR_SURFACE
+                    },
+                    11,
+                )
+            }, LinearLayout.LayoutParams(dp(22), dp(22)))
+            addView(TextView(this@createWithdrawalTimelineSection).apply {
+                text = withdrawalStepLabel(step.key, step.label)
+                textSize = 13f
+                typeface = if (step.state == "CURRENT" || step.state == "FAILED") Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setTextColor(
+                    when (step.state) {
+                        "DONE", "CURRENT" -> COLOR_TEXT_PRIMARY
+                        "FAILED" -> COLOR_CORAL
+                        else -> COLOR_TEXT_MUTED
+                    }
+                )
+                setPadding(dp(10), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-    })
+        addView(row)
+    }
+    if (request.status == "REJECTED") {
+        if (request.failureReason.isNotBlank()) {
+            addView(TextView(this@createWithdrawalTimelineSection).apply {
+                text = "${t("withdrawal_failure_reason")}: ${request.failureReason}"
+                textSize = 12f
+                setTextColor(COLOR_CORAL)
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
+        addView(TextView(this@createWithdrawalTimelineSection).apply {
+            text = t("withdrawal_support")
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(COLOR_REWARD_ACTION_TEXT)
+            background = primaryActionDrawable(14)
+            isClickable = true
+            minimumHeight = dp(42)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setOnClickListener { showWithdrawalSupportDialog(request) }
+        }, matchParams(top = 10))
+    }
 }
 
 internal fun DramaAppActivity.showWithdrawalTierDialog(
@@ -363,7 +421,7 @@ private fun DramaAppActivity.recordCashoutStatusOnce(request: RewardsApiClient.W
 
 private fun DramaAppActivity.withdrawalSectionTitle(text: String): TextView = TextView(this).apply {
     this.text = text
-    textSize = 16f
+    textSize = 15f
     typeface = Typeface.DEFAULT_BOLD
     setTextColor(COLOR_TEXT_PRIMARY)
 }

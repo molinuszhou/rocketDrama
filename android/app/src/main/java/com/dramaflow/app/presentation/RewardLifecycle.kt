@@ -332,11 +332,21 @@ internal fun DramaAppActivity.showWelcomeRewardDialog(snapshot: RewardsApiClient
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(30), dp(18), dp(30), dp(18))
         }
+        val iconHost = FrameLayout(this).apply {
+            addView(View(this@showWelcomeRewardDialog).apply {
+                background = GradientDrawable().apply {
+                    gradientType = GradientDrawable.RADIAL_GRADIENT
+                    gradientRadius = dp(78).toFloat()
+                    colors = intArrayOf(0x5500D68F, 0x0000D68F)
+                }
+            }, FrameLayout.LayoutParams(dp(156), dp(156), Gravity.CENTER))
+        }
         val rewardIcon = ImageView(this@showWelcomeRewardDialog).apply {
-            setImageResource(R.drawable.ic_rocket_gift)
+            setImageResource(R.drawable.reward_cash_stack_3d)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
         }
-        content.addView(rewardIcon, LinearLayout.LayoutParams(dp(112), dp(112)))
+        iconHost.addView(rewardIcon, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
+        content.addView(iconHost, LinearLayout.LayoutParams(dp(156), dp(156)))
         content.addView(TextView(this@showWelcomeRewardDialog).apply {
             text = t("welcome_title")
             textSize = 17f
@@ -468,7 +478,7 @@ internal fun DramaAppActivity.showCheckinRewardDialog(
             setTextColor(COLOR_CORAL)
             setPadding(0, dp(7), 0, dp(16))
         })
-        content.addView(createCheckinTierStrip(snapshot), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(createRocketLightCheckinStrip(snapshot), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         content.addView(TextView(this).apply {
             text = when {
                 snapshot == null -> t("checkin_syncing")

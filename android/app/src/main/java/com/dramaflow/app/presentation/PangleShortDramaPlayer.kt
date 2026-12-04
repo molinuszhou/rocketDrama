@@ -183,22 +183,22 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
         // their translucent gradient protects readability without reducing video height.
         root.addView(
             createDiscoverDramaInfoPanel(),
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(152), Gravity.BOTTOM).apply {
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(164), Gravity.BOTTOM).apply {
                 bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP)
             },
         )
         root.addView(
             createDiscoverEpisodeFloatButton(),
-            FrameLayout.LayoutParams(dp(82), dp(72), Gravity.END or Gravity.BOTTOM).apply {
-                marginEnd = dp(10)
-                bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 170)
+            FrameLayout.LayoutParams(dp(78), dp(68), Gravity.END or Gravity.BOTTOM).apply {
+                marginEnd = dp(12)
+                bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 174)
             },
         )
         root.addView(
             createFloatingRewardWheel(compact = true),
-            FrameLayout.LayoutParams(dp(108), dp(46), Gravity.START or Gravity.BOTTOM).apply {
-                marginStart = dp(14)
-                bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 170)
+            FrameLayout.LayoutParams(dp(116), dp(48), Gravity.END or Gravity.BOTTOM).apply {
+                marginEnd = dp(12)
+                bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 252)
             },
         )
         root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
@@ -279,12 +279,29 @@ private fun DramaAppActivity.openDiscoverPreviewEpisodes() {
 private fun DramaAppActivity.createDiscoverDramaInfoPanel(): View = LinearLayout(this).apply {
     val drama = selectedDrama
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(18), dp(10), dp(18), dp(4))
+    setPadding(dp(16), dp(12), dp(16), dp(8))
     background = android.graphics.drawable.GradientDrawable(
         android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(0x08000000, 0xD9000000.toInt(), 0xF2000000.toInt()),
+        intArrayOf(0x00000000, 0xCC0D0F14.toInt(), 0xF50D0F14.toInt()),
     )
     val openEpisodes = { openDiscoverPreviewEpisodes() }
+    val tags = drama?.genres?.map { providerCategoryLabel(it) }?.filter { it.isNotBlank() }?.distinct()?.take(2).orEmpty()
+    if (tags.isNotEmpty()) {
+        val tagRow = LinearLayout(this@createDiscoverDramaInfoPanel).apply { orientation = LinearLayout.HORIZONTAL }
+        tags.forEachIndexed { idx, label ->
+            tagRow.addView(TextView(this@createDiscoverDramaInfoPanel).apply {
+                text = label
+                textSize = 10f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(if (idx == 0) COLOR_CORAL_START else Color.WHITE)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = roundedDrawable(0xBF101217.toInt(), 8)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (idx > 0) marginStart = dp(6)
+            })
+        }
+        addView(tagRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+    }
     addView(TextView(this@createDiscoverDramaInfoPanel).apply {
         text = drama?.title?.takeIf { it.isNotBlank() } ?: t("watch_now")
         textSize = 19f
@@ -292,53 +309,61 @@ private fun DramaAppActivity.createDiscoverDramaInfoPanel(): View = LinearLayout
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
         setTextColor(Color.WHITE)
+        setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), Color.BLACK)
         isClickable = true
         contentDescription = t("discover_open_episodes")
         setOnClickListener { openEpisodes() }
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28)))
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)))
     addView(TextView(this@createDiscoverDramaInfoPanel).apply {
         text = drama?.desc?.trim().orEmpty()
-        textSize = 13f
+        textSize = 12f
         maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
-        setTextColor(0xB3FFFFFF.toInt())
+        setTextColor(0xCCFFFFFF.toInt())
         setPadding(0, dp(2), 0, dp(4))
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)))
     val progress = ProgressBar(this@createDiscoverDramaInfoPanel, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 1_000
         this.progress = 0
-        progressTintList = ColorStateList.valueOf(COLOR_SUNSET)
-        backgroundTintList = ColorStateList.valueOf(0x55FFFFFF)
+        progressTintList = ColorStateList.valueOf(COLOR_EMERALD_BRIGHT)
+        backgroundTintList = ColorStateList.valueOf(0x44FFFFFF)
     }
     discoverPreviewProgressBar = progress
-    addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)).apply {
+    addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply {
         topMargin = dp(2)
-        bottomMargin = dp(4)
+        bottomMargin = dp(8)
     })
     addView(LinearLayout(this@createDiscoverDramaInfoPanel).apply {
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        background = roundedDrawable(0xCC171A23.toInt(), 14).apply {
+            setStroke(dp(1), 0x4DFFFFFF)
+        }
         contentDescription = t("discover_open_episodes")
         addView(ImageView(this@createDiscoverDramaInfoPanel).apply {
             setImageResource(R.drawable.ic_episode_stack)
+            imageTintList = ColorStateList.valueOf(COLOR_EMERALD_BRIGHT)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-        }, LinearLayout.LayoutParams(dp(27), dp(27)))
+        }, LinearLayout.LayoutParams(dp(22), dp(22)))
         addView(TextView(this@createDiscoverDramaInfoPanel).apply {
             text = t("discover_all_episodes", drama?.total ?: 0, drama?.title.orEmpty())
-            textSize = 14f
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setTextColor(0xE6FFFFFF.toInt())
-            setPadding(dp(10), 0, dp(6), 0)
+            setTextColor(Color.WHITE)
+            setPadding(dp(8), 0, dp(6), 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(TextView(this@createDiscoverDramaInfoPanel).apply {
             text = "›"
-            textSize = 30f
+            textSize = 22f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(0xE6FFFFFF.toInt())
-        }, LinearLayout.LayoutParams(dp(28), dp(32)))
+            setTextColor(COLOR_EMERALD_BRIGHT)
+        }, LinearLayout.LayoutParams(dp(20), dp(26)))
         setOnClickListener { openEpisodes() }
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)))
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
 }
 
 /** Secondary direct entry, visually floating over the preview like a native episode action. */
@@ -352,15 +377,15 @@ private fun DramaAppActivity.createDiscoverEpisodeFloatButton(): View = LinearLa
     background = android.graphics.drawable.GradientDrawable().apply {
         shape = android.graphics.drawable.GradientDrawable.RECTANGLE
         cornerRadius = dp(20).toFloat()
-        setColor(0xE615171C.toInt())
-        setStroke(dp(1), 0x66D7F75B)
+        setColor(0xD9121620.toInt())
+        setStroke(dp(1), 0x55FFFFFF)
     }
     elevation = dp(6).toFloat()
     addView(ImageView(this@createDiscoverEpisodeFloatButton).apply {
         setImageResource(R.drawable.ic_episode_stack)
-        imageTintList = ColorStateList.valueOf(COLOR_ACCENT)
+        imageTintList = ColorStateList.valueOf(COLOR_TEXT_PRIMARY)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-    }, LinearLayout.LayoutParams(dp(30), dp(30)))
+    }, LinearLayout.LayoutParams(dp(28), dp(28)))
     addView(TextView(this@createDiscoverEpisodeFloatButton).apply {
         text = t("episodes")
         textSize = 11f
@@ -369,7 +394,7 @@ private fun DramaAppActivity.createDiscoverEpisodeFloatButton(): View = LinearLa
         maxLines = 1
         setTextColor(COLOR_TEXT_PRIMARY)
         setPadding(0, dp(3), 0, 0)
-    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)))
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)))
     setOnClickListener { openDiscoverPreviewEpisodes() }
 }
 

@@ -1,51 +1,60 @@
 package com.dramaflow.app.presentation
 
 import android.graphics.Typeface
+import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.dramaflow.app.R
 import com.dramaflow.app.rewards.RewardsApiClient
 
-/** Full-width savings visualization for the existing ring balance; decoration never claims. */
+/** Full-width emerald cinema savings card for the existing ring balance; decoration never claims. */
 internal fun DramaAppActivity.createRocketPiggyRewardCard(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(18), dp(18), dp(18), dp(16))
-    background = null
-    elevation = 0f
-    addView(createRocketRewardsCardHeader(t("reward_piggy_title"), R.drawable.ic_rocket_banknote), matchParams())
+    setPadding(dp(16), dp(16), dp(16), dp(16))
+    background = rocketRewardCardDrawable(20)
+    addView(createRocketRewardsCardHeader(t("reward_piggy_title"), R.drawable.ic_rocket_banknote, tintColor = null), matchParams())
+    val stacked = resources.configuration.fontScale > 1.35f
     val amountRow = LinearLayout(this@createRocketPiggyRewardCard).apply {
-        orientation = if (rocketRewardsUseSingleColumn()) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         val amountColumn = LinearLayout(this@createRocketPiggyRewardCard).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@createRocketPiggyRewardCard).apply {
                 text = if (snapshot.ring.claimable) t("pending_rewards") else t("watch_to_earn")
                 textSize = 12f
-                setTextColor(0xFF15594D.toInt())
-                setPadding(0, dp(12), 0, dp(4))
+                typeface = if (snapshot.ring.claimable) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setTextColor(COLOR_EMERALD_BRIGHT)
+                setPadding(0, dp(8), 0, dp(3))
             }, matchParams())
             addView(TextView(this@createRocketPiggyRewardCard).apply {
                 text = formatCurrencyAmount(snapshot.wallet, snapshot.ring.rewardCash, snapshot.ring.rewardCashUsdReference, includeUsdReference = false)
-                textSize = 36f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(COLOR_INK)
-                // The amount can grow vertically; it is neither truncated nor auto-shrunk.
-                setPadding(0, dp(2), 0, dp(10))
+                setTextColor(COLOR_TEXT_PRIMARY)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                includeFontPadding = false
+                setAutoSizeTextTypeUniformWithConfiguration(20, 34, 1, TypedValue.COMPLEX_UNIT_SP)
                 isClickable = false
-            }, matchParams())
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
         }
-        addView(amountColumn, if (orientation == LinearLayout.HORIZONTAL) {
+        addView(amountColumn, if (!stacked) {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         } else matchParams())
-        addView(createRewardVisualBanknote(80), LinearLayout.LayoutParams(dp(80), dp(80)).apply {
-            if (orientation == LinearLayout.HORIZONTAL) marginStart = dp(10)
+        addView(ImageView(this@createRocketPiggyRewardCard).apply {
+            setImageResource(R.drawable.savings_jar)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            imageTintList = null
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(68), dp(68)).apply {
+            if (!stacked) marginStart = dp(10)
         })
     }
-    addView(amountRow, matchParams())
-    // This is the ring's existing advertised-claim dialog, not a claim from the illustration.
+    addView(amountRow, matchParams(top = 4, bottom = 4))
     if (snapshot.ring.claimable) {
         addView(createRocketRewardsAction(t("watch_ad_claim")) {
             val latest = rewardsSnapshot
@@ -54,13 +63,15 @@ internal fun DramaAppActivity.createRocketPiggyRewardCard(snapshot: RewardsApiCl
                 latest.ring.claimable -> showEpisodeRewardClaimDialog()
                 else -> renderActiveTab()
             }
-        }, matchParams(top = 10))
+        }.apply {
+            background = emeraldActionDrawable()
+            setTextColor(android.graphics.Color.WHITE)
+        }, matchParams(top = 8))
     } else {
         addView(createRewardVisualLink(t("keep_watching")) {
             if (rewardsSnapshot == null) {
                 toast(t("wallet_syncing"))
             } else {
-                // A previously non-claimable "keep watching" link must never turn into a claim.
                 activeTab = DramaAppActivity.MainTab.HOME
                 renderActiveTab()
             }

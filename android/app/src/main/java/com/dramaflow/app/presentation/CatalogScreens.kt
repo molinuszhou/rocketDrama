@@ -71,10 +71,15 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.random.Random
 
-/** 剧场: one vertically scrolling two-column catalogue; no carousel or recommendation shelves. */
+/** 剧场: goal progress banner + optional continue-watching rail + borderless 3:4 cinema poster grid. */
 internal fun DramaAppActivity.createHomePage(): View = scrollPage { content ->
     val filtered = filteredCatalogItems()
     rewardsSnapshot?.let { content.addView(createRewardJourneyEntry(it), matchParams(bottom = 12)) }
+    val recentWatched = recentWatchedDramas().take(6)
+    if (recentWatched.isNotEmpty() && selectedCatalogCategoryId == null && selectedCatalogGenre == null) {
+        content.addView(createSectionHeader(t("continue_watching"), ""), matchParams(bottom = 8))
+        content.addView(createTheaterContinueWatchingRail(recentWatched), matchParams(bottom = 14))
+    }
     if (catalogItems.isEmpty()) {
         content.addView(createCatalogLoadingSkeleton(), matchParams(bottom = 18))
         return@scrollPage
@@ -322,15 +327,81 @@ internal fun DramaAppActivity.showProfileCollectionPage(showFavorites: Boolean) 
 }
 
 internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(4))
-        addView(TextView(this@createProfileHero).apply {
-            text = "R"; textSize = 25f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(COLOR_INK)
-            background = roundedDrawable(COLOR_ACCENT, 30)
-        }, LinearLayout.LayoutParams(dp(62), dp(62)))
-        addView(LinearLayout(this@createProfileHero).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(13), 0, 0, 0)
-            addView(TextView(this@createProfileHero).apply { text = t("profile"); textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_TEXT_PRIMARY) })
-            addView(TextView(this@createProfileHero).apply { text = t("profile_subtitle"); textSize = 12f; setTextColor(COLOR_TEXT_MUTED); setPadding(0, dp(4), 0, 0) })
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(14))
+        background = rewardVisualSurface(0xFF1F232F.toInt(), COLOR_CARD, COLOR_CARD_STROKE, 20)
+        val topRow = LinearLayout(this@createProfileHero).apply { gravity = Gravity.CENTER_VERTICAL }
+        topRow.addView(FrameLayout(this@createProfileHero).apply {
+            background = roundedDrawable(COLOR_SURFACE, 29).apply { setStroke(dp(1), COLOR_CARD_STROKE) }
+            addView(ImageView(this@createProfileHero).apply {
+                setImageResource(R.drawable.ic_rocket_brand)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }, LinearLayout.LayoutParams(dp(58), dp(58)))
+        val shortUid = anonymousInstallationId().take(8).uppercase(Locale.ROOT)
+        topRow.addView(LinearLayout(this@createProfileHero).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+            addView(TextView(this@createProfileHero).apply {
+                text = t("brand_name")
+                textSize = 20f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(COLOR_TEXT_PRIMARY)
+            })
+            addView(TextView(this@createProfileHero).apply {
+                text = "ID: $shortUid · ${t("profile_subtitle")}"
+                textSize = 11f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(COLOR_TEXT_MUTED)
+                setPadding(0, dp(3), 0, 0)
+            })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(topRow, matchParams(bottom = 14))
+
+        // Quick stats row: wallet balance, watched count, favorites count
+        val statsRow = LinearLayout(this@createProfileHero).apply { orientation = LinearLayout.HORIZONTAL }
+        val walletText = rewardsSnapshot?.wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
+        val stats = listOf(
+            Triple(t("wallet"), walletText) { rewardsSnapshot?.wallet?.let(::showWithdrawalPage) ?: toast(t("wallet_syncing")) },
+            Triple(t("watch_history"), recentWatchedDramas().size.toString()) { showProfileCollectionPage(showFavorites = false) },
+            Triple(t("favorites"), favoriteDramas().size.toString()) { showProfileCollectionPage(showFavorites = true) },
+        )
+        stats.forEachIndexed { idx, (label, value, action) ->
+            statsRow.addView(LinearLayout(this@createProfileHero).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(9), dp(8), dp(9))
+                background = roundedDrawable(COLOR_SURFACE, 14).apply { setStroke(dp(1), COLOR_CARD_STROKE) }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+                addView(TextView(this@createProfileHero).apply {
+                    text = value
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    includeFontPadding = false
+                    setTextColor(if (idx == 0) COLOR_EMERALD_BRIGHT else COLOR_TEXT_PRIMARY)
+                    setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)))
+                addView(TextView(this@createProfileHero).apply {
+                    text = label
+                    textSize = 11f
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(COLOR_TEXT_MUTED)
+                    setPadding(0, dp(3), 0, 0)
+                }, matchParams())
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx > 0) marginStart = dp(8)
+            })
+        }
+        addView(statsRow, matchParams())
     }
 
 internal fun DramaAppActivity.scrollPage(build: (LinearLayout) -> Unit): View {
@@ -400,41 +471,34 @@ internal fun DramaAppActivity.createCategoryTabs(): View = android.widget.Horizo
             }
         }
         tabs.forEachIndexed { index, tab ->
-            val selected = if (tab.category == null) selectedCatalogCategoryId == null && selectedCatalogGenre == null else tab.category.id == selectedCatalogCategoryId || (selectedCatalogCategoryId == null && tab.fallbackGenre == selectedCatalogGenre)
-            row.addView(LinearLayout(this@createCategoryTabs).apply {
-                orientation = LinearLayout.VERTICAL
-                minimumHeight = dp(48)
+            val selected = if (tab.category == null) {
+                selectedCatalogCategoryId == null && selectedCatalogGenre == null
+            } else if (tab.category.id < 0) {
+                selectedCatalogCategoryId == null && tab.fallbackGenre != null && tab.fallbackGenre == selectedCatalogGenre
+            } else {
+                tab.category.id == selectedCatalogCategoryId
+            }
+            row.addView(TextView(this@createCategoryTabs).apply {
+                text = tab.label
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) COLOR_INK else COLOR_TEXT_MUTED)
+                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                background = if (selected) roundedDrawable(COLOR_TEXT_PRIMARY, 18) else roundedDrawable(COLOR_CARD, 18).apply {
+                    setStroke(dp(1), COLOR_CARD_STROKE)
+                }
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                maxWidth = dp((resources.configuration.screenWidthDp * 0.55f).toInt().coerceIn(96, 220))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+                } else {
+                    textSize = (13f / resources.configuration.fontScale.coerceAtLeast(1f)).coerceAtLeast(10f)
+                }
                 isSelected = selected
                 isClickable = true
                 isFocusable = true
                 contentDescription = tab.label
-                addView(TextView(this@createCategoryTabs).apply {
-                    text = tab.label
-                    textSize = 14f
-                    gravity = Gravity.CENTER
-                    setTextColor(if (selected) COLOR_TEXT_PRIMARY else COLOR_TEXT_MUTED)
-                    typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                    setPadding(dp(12), 0, dp(12), 0)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    maxWidth = dp((resources.configuration.screenWidthDp * 0.55f).toInt().coerceIn(96, 220))
-                    // The shared category rail is 48dp tall. Fit its text instead of letting
-                    // an enlarged line collide with the underline or the home poster.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
-                    } else {
-                        textSize = (14f / resources.configuration.fontScale.coerceAtLeast(1f)).coerceAtLeast(10f)
-                    }
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
-                addView(View(this@createCategoryTabs).apply {
-                    background = roundedDrawable(if (selected) COLOR_ACCENT else Color.TRANSPARENT, 2)
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply {
-                    marginStart = dp(12)
-                    marginEnd = dp(12)
-                    bottomMargin = dp(1)
-                })
                 setOnClickListener {
                     recordUiAction(
                         "CATALOG_CATEGORY_SELECTED",
@@ -447,7 +511,9 @@ internal fun DramaAppActivity.createCategoryTabs(): View = android.widget.Horizo
                     else if (tab.category.id < 0) { selectedCatalogCategoryId = null; selectedCatalogGenre = tab.fallbackGenre ?: tab.category.name; renderActiveTab() }
                     else selectSdkCatalogCategory(tab.category)
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply { if (index > 0) marginStart = dp(4) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
+                if (index > 0) marginStart = dp(8)
+            })
         }
         addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
     }
@@ -677,15 +743,67 @@ internal fun DramaAppActivity.createHorizontalDramaShelf(items: List<LocalDrama>
         addView(row)
     }
 
+internal fun DramaAppActivity.createTheaterContinueWatchingRail(items: List<LocalDrama>): View = android.widget.HorizontalScrollView(this).apply {
+    isHorizontalScrollBarEnabled = false
+    val row = LinearLayout(this@createTheaterContinueWatchingRail).apply { orientation = LinearLayout.HORIZONTAL }
+    items.forEachIndexed { index, drama ->
+        val resumeEp = savedResumeEpisodeIndex(drama)
+        val resumeSec = savedResumePositionSeconds(drama)
+        val total = drama.total.coerceAtLeast(1)
+        val pct = (((resumeEp + 1).toFloat() / total) * 100f).toInt().coerceIn(4, 100)
+        val card = LinearLayout(this@createTheaterContinueWatchingRail).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(10), dp(8))
+            background = roundedDrawable(COLOR_CARD, 14).apply { setStroke(dp(1), COLOR_CARD_STROKE) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showPlayer(drama, resumeEp, resumeSec) }
+            addView(ImageView(this@createTheaterContinueWatchingRail).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = roundedDrawable(COLOR_SURFACE, 8)
+                clipToOutline = true
+                load(drama.coverImage) { crossfade(true); placeholder(posterFallbackDrawable()); error(posterFallbackDrawable()) }
+            }, LinearLayout.LayoutParams(dp(44), dp(58)))
+            addView(LinearLayout(this@createTheaterContinueWatchingRail).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), 0, 0, 0)
+                addView(TextView(this@createTheaterContinueWatchingRail).apply {
+                    text = drama.title.ifBlank { t("drama_fallback") }
+                    textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(COLOR_TEXT_PRIMARY)
+                })
+                addView(TextView(this@createTheaterContinueWatchingRail).apply {
+                    text = "Ep.${resumeEp + 1} / $total"
+                    textSize = 11f
+                    setTextColor(COLOR_GOLD)
+                    setPadding(0, dp(3), 0, dp(5))
+                })
+                addView(createRewardVisualProgress(pct, 100, COLOR_EMERALD_BRIGHT, COLOR_GOLD, 4), matchParams())
+            }, LinearLayout.LayoutParams(dp(126), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        row.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            if (index > 0) marginStart = dp(10)
+        })
+    }
+    addView(row)
+}
+
 internal fun DramaAppActivity.addDramaGrid(parent: LinearLayout, dramas: List<LocalDrama>) {
+        var globalIndex = 0
         dramas.chunked(2).forEach { rowItems ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             rowItems.forEachIndexed { index, drama ->
-                row.addView(createDramaCard(drama), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (index == 0) marginEnd = dp(8) else marginStart = dp(8)
+                val rank = if (selectedCatalogCategoryId == null && selectedCatalogGenre == null && globalIndex < 3) globalIndex + 1 else -1
+                globalIndex += 1
+                row.addView(createDramaCard(drama, rank), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index == 0) marginEnd = dp(6) else marginStart = dp(6)
                 })
             }
-            if (rowItems.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(8) })
+            if (rowItems.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(6) })
             parent.addView(row, matchParams(bottom = 16))
         }
     }
@@ -947,17 +1065,14 @@ internal fun DramaAppActivity.showPrivacyPolicyPage() {
 }
 
 
-internal fun DramaAppActivity.createDramaCard(drama: LocalDrama): View = LinearLayout(this).apply {
+internal fun DramaAppActivity.createDramaCard(drama: LocalDrama, topRank: Int = -1): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundedDrawable(COLOR_CARD, 18)
-        clipToOutline = true
-        setPadding(dp(7), dp(7), dp(7), dp(10))
         isClickable = true
         isFocusable = true
         setOnClickListener { showPlayer(drama, 0) }
         val poster = FrameLayout(this@createDramaCard).apply {
             clipToOutline = true
-            background = roundedDrawable(COLOR_INK, 14)
+            background = roundedDrawable(COLOR_CARD, 14)
             addView(ImageView(this@createDramaCard).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = posterFallbackDrawable()
@@ -965,20 +1080,62 @@ internal fun DramaAppActivity.createDramaCard(drama: LocalDrama): View = LinearL
                 load(drama.coverImage) { crossfade(true); placeholder(posterFallbackDrawable()); error(posterFallbackDrawable()) }
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(View(this@createDramaCard).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0x9915171C.toInt(), Color.TRANSPARENT))
+                background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xCC0D0F14.toInt(), 0x330D0F14, Color.TRANSPARENT))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(createPill(t("episodes_count", drama.total.coerceAtLeast(1)), COLOR_HOME_EPISODE_GOLD, COLOR_INK), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(7); bottomMargin = dp(7) })
+            if (topRank in 1..3) {
+                addView(TextView(this@createDramaCard).apply {
+                    text = "TOP $topRank"
+                    textSize = 10f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(8), dp(3), dp(8), dp(3))
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(COLOR_CORAL, COLOR_GOLD_END),
+                    ).apply { cornerRadius = dp(8).toFloat() }
+                }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+                    leftMargin = dp(8); topMargin = dp(8)
+                })
+            }
+            addView(TextView(this@createDramaCard).apply {
+                text = t("episodes_count", drama.total.coerceAtLeast(1))
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = roundedDrawable(0xB30D0F14.toInt(), 8)
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+                leftMargin = dp(8); bottomMargin = dp(8)
+            })
+            addView(ImageView(this@createDramaCard).apply {
+                setImageResource(R.drawable.ic_rocket_banknote)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END).apply {
+                rightMargin = dp(8); bottomMargin = dp(8)
+            })
         }
-        addView(poster, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(195)))
+        addView(poster, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(212)))
         addView(TextView(this@createDramaCard).apply {
             text = drama.title.ifBlank { t("drama_fallback") }
-            textSize = 15f
+            textSize = 14f
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(COLOR_TEXT_PRIMARY)
-            setPadding(dp(3), dp(9), dp(3), 0)
+            setPadding(dp(2), dp(8), dp(2), 0)
         })
+        val genreSubtitle = drama.genres.map { providerCategoryLabel(it) }.filter { it.isNotBlank() }.distinct().take(2).joinToString(" · ")
+        if (genreSubtitle.isNotBlank()) {
+            addView(TextView(this@createDramaCard).apply {
+                text = genreSubtitle
+                textSize = 11f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(COLOR_TEXT_MUTED)
+                setPadding(dp(2), dp(2), dp(2), 0)
+            })
+        }
     }
 
 internal fun DramaAppActivity.createPill(

@@ -1,6 +1,7 @@
 package com.dramaflow.app.presentation
 
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
@@ -33,27 +34,28 @@ private fun DramaAppActivity.selectRocketRewardsTab(progress: Boolean) {
 }
 
 internal fun DramaAppActivity.createRocketRewardsTabs(): View = LinearLayout(this).apply {
-    gravity = Gravity.BOTTOM
+    gravity = Gravity.CENTER_VERTICAL
+    setPadding(dp(4), dp(4), dp(4), dp(4))
+    background = roundedDrawable(COLOR_CARD, 16).apply {
+        setStroke(dp(1), COLOR_CARD_STROKE)
+    }
     listOf(false to "rocket_rewards_today", true to "rocket_rewards_progress").forEach { (progress, key) ->
         val selected = rocketRewardsShowProgress == progress
-        addView(LinearLayout(this@createRocketRewardsTabs).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(this@createRocketRewardsTabs).apply {
-                text = t(key); textSize = 16f
-                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (selected) COLOR_INK else COLOR_REWARD_MUTED)
-                gravity = Gravity.CENTER
-                minimumHeight = dp(48)
-                setPadding(dp(8), dp(8), dp(8), dp(10))
-                isSelected = selected; isClickable = true; isFocusable = true
-                setOnClickListener { selectRocketRewardsTab(progress) }
-            }, matchParams())
-            addView(LinearLayout(this@createRocketRewardsTabs).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                addView(View(this@createRocketRewardsTabs).apply {
-                    background = roundedDrawable(if (selected) COLOR_ACCENT else 0x00000000, 3)
-                }, LinearLayout.LayoutParams(dp(44), dp(3)))
-            }, matchParams())
+        addView(TextView(this@createRocketRewardsTabs).apply {
+            text = t(key)
+            textSize = 14f
+            typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            setTextColor(if (selected) COLOR_TEXT_PRIMARY else COLOR_TEXT_MUTED)
+            gravity = Gravity.CENTER
+            minimumHeight = dp(42)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = if (selected) roundedDrawable(COLOR_SURFACE, 12).apply {
+                setStroke(dp(1), COLOR_CARD_STROKE)
+            } else null
+            isSelected = selected
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { selectRocketRewardsTab(progress) }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 }
@@ -65,34 +67,41 @@ internal fun DramaAppActivity.createRocketRewardsCrownContent(snapshot: RewardsA
 private fun DramaAppActivity.createRocketRewardsAccelerator(snapshot: RewardsApiClient.Snapshot?): View = LinearLayout(this).apply {
     orientation = if (rocketRewardsUseSingleColumn()) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
-    setPadding(dp(14), dp(12), dp(14), dp(12))
-    background = rocketRewardCardDrawable(18)
+    setPadding(dp(16), dp(14), dp(16), dp(14))
+    background = rocketRewardCardDrawable(20)
     val next = snapshot?.crownProgress?.sortedBy { it.levelRank }?.firstOrNull { !it.earned }
     val summary = LinearLayout(this@createRocketRewardsAccelerator).apply {
         orientation = LinearLayout.VERTICAL
-        addView(createRocketRewardsCardHeader(t("crown_accelerate"), R.drawable.ic_rocket_play), matchParams())
+        addView(createRocketRewardsCardHeader(t("crown_accelerate"), R.drawable.ic_crown_royal_3d, tintColor = null), matchParams())
         addView(TextView(this@createRocketRewardsAccelerator).apply {
             text = when {
                 snapshot == null -> t("ledger_note")
                 next == null -> t("crown_complete_title")
                 else -> t("crown_progress_rule", next.episodeProgressPoints, next.rewardedAdProgressPoints)
             }
-            textSize = 11f; setTextColor(COLOR_REWARD_MUTED)
-            setPadding(0, dp(4), dp(8), 0)
+            textSize = 11f
+            setTextColor(COLOR_TEXT_MUTED)
+            setPadding(0, dp(5), dp(8), 0)
         }, matchParams())
         if (next != null) {
-            addView(createRewardVisualProgress((next.progress * 100).toInt(), 100), matchParams(top = 10))
+            addView(createRewardVisualProgress((next.progress * 100).toInt(), 100, COLOR_GOLD, COLOR_GOLD_END, 6), matchParams(top = 8))
             addView(TextView(this@createRocketRewardsAccelerator).apply {
                 text = t("crown_progress_short", next.rounds.current, next.rounds.target)
-                textSize = 12f; setTextColor(COLOR_REWARD_ICON)
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(COLOR_GOLD)
                 setPadding(0, dp(4), 0, 0)
             }, matchParams())
         }
         addView(TextView(this@createRocketRewardsAccelerator).apply {
             text = "${t("rocket_rewards_progress")} ›"
-            textSize = 12f; setTextColor(COLOR_REWARD_ICON)
-            minimumHeight = dp(44); gravity = Gravity.CENTER_VERTICAL
-            isClickable = true; isFocusable = true
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(COLOR_EMERALD_BRIGHT)
+            minimumHeight = dp(38)
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
             setOnClickListener { selectRocketRewardsTab(true) }
         }, matchParams())
     }
@@ -106,79 +115,94 @@ private fun DramaAppActivity.createRocketRewardsAccelerator(snapshot: RewardsApi
     crownChargeCooldownRings.add(ring)
     updateCrownChargeCooldownRing(ring)
     val slot = FrameLayout(this@createRocketRewardsAccelerator).apply {
-        minimumHeight = dp(48)
+        minimumHeight = dp(46)
         addView(action, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        addView(ring, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+        addView(ring, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
     }
     addView(slot, if (orientation == LinearLayout.HORIZONTAL) {
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, .65f).apply { marginStart = dp(10) }
-    } else matchParams(top = 6))
+        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, .62f).apply { marginStart = dp(10) }
+    } else matchParams(top = 8))
 }
 
-internal fun DramaAppActivity.createRocketRewardsCardHeader(title: String, iconRes: Int): View = LinearLayout(this).apply {
+internal fun DramaAppActivity.createRocketRewardsCardHeader(
+    title: String,
+    iconRes: Int,
+    tintColor: Int? = COLOR_GOLD,
+): View = LinearLayout(this).apply {
     gravity = Gravity.CENTER_VERTICAL
     addView(ImageView(this@createRocketRewardsCardHeader).apply {
         setImageResource(iconRes)
-        imageTintList = if (iconRes == R.drawable.ic_rocket_banknote) null else ColorStateList.valueOf(COLOR_REWARD_ICON)
+        imageTintList = tintColor?.let(ColorStateList::valueOf)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }, LinearLayout.LayoutParams(dp(30), dp(30)))
     addView(TextView(this@createRocketRewardsCardHeader).apply {
-        text = title; textSize = 16f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(COLOR_INK)
+        text = title
+        textSize = 16f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_TEXT_PRIMARY)
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
 }
 
 internal fun DramaAppActivity.createRocketRewardsAction(label: String, action: () -> Unit): TextView = TextView(this).apply {
-    text = label; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+    text = label
+    textSize = 14f
+    typeface = Typeface.DEFAULT_BOLD
     gravity = Gravity.CENTER
-    setTextColor(COLOR_REWARD_ACTION_TEXT); background = rewardActionDrawable()
+    setTextColor(COLOR_REWARD_ACTION_TEXT)
+    background = rewardActionDrawable()
     minimumHeight = dp(46)
-    setPadding(dp(10), dp(10), dp(10), dp(10))
-    isClickable = true; isFocusable = true
+    setPadding(dp(12), dp(10), dp(12), dp(10))
+    isClickable = true
+    isFocusable = true
     setOnClickListener { action() }
 }
 
-/** Today exposes the real milestone ladder and a full-width savings amount, not twin modal cards. */
+/** Today exposes compact milestone focus and full-width emerald savings card. */
 internal fun DramaAppActivity.createRocketRewardsTaskPair(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    addView(createEpisodeTaskLine(snapshot), matchParams(bottom = 12))
-    addView(createRocketPiggyRewardCard(snapshot), matchParams())
+    addView(createRocketPiggyRewardCard(snapshot), matchParams(bottom = 12))
+    addView(createEpisodeTaskLine(snapshot), matchParams())
 }
 
-/** The whole welcome coupon is one explicit, accessible ad action; the cash is not auto-claimed. */
+/** Dark-gold royal welcome coupon: one explicit, accessible ad action; never auto-claimed. */
 internal fun DramaAppActivity.createRocketRewardsWelcomeCard(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(18), dp(18), dp(18), dp(16))
+    setPadding(dp(18), dp(16), dp(18), dp(16))
     minimumHeight = dp(44)
     background = RippleDrawable(
-        ColorStateList.valueOf(0x2215594D),
-        rewardVisualSurface(0xFFFFF2D8.toInt(), 0xFFFFFAED.toInt(), 0xFFF0DBAD.toInt()),
-        roundedDrawable(0xFFFFFFFF.toInt(), 22),
+        ColorStateList.valueOf(0x33D7F75B),
+        rewardVisualSurface(0xFF20241A.toInt(), COLOR_CARD, 0xFF3E4A24.toInt()),
+        roundedDrawable(0xFFFFFFFF.toInt(), 20),
     )
     val amount = formatWelcomeRewardCashValue(snapshot) ?: "—"
-    addView(createRocketRewardsCardHeader(t("newcomer_reward"), R.drawable.ic_rocket_gift).apply {
+    addView(createRocketRewardsCardHeader(t("newcomer_reward"), R.drawable.ic_extra_reward_chest_3d, tintColor = null).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }, matchParams())
     addView(TextView(this@createRocketRewardsWelcomeCard).apply {
         text = amount
-        textSize = 34f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_INK)
-        setPadding(0, dp(12), 0, dp(14))
+        textSize = 36f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_TEXT_PRIMARY)
+        setPadding(0, dp(10), 0, dp(12))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }, matchParams())
-    addView(createRewardCouponRule(), matchParams(bottom = 6))
+    addView(createRewardCouponRule(), matchParams(bottom = 12))
     addView(TextView(this@createRocketRewardsWelcomeCard).apply {
         text = "${t("watch_ad_claim")} ›"
-        textSize = 14f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(0xFF15594D.toInt())
-        minimumHeight = dp(44)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(10), 0, dp(8))
+        textSize = 14f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(COLOR_GOLD_DARK_INK)
+        background = rewardActionDrawable()
+        minimumHeight = dp(46)
+        gravity = Gravity.CENTER
+        setPadding(dp(12), dp(10), dp(12), dp(10))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }, matchParams())
     contentDescription = "${t("newcomer_reward")}. $amount. ${t("watch_ad_claim")}"
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-    isClickable = true; isFocusable = true
+    isClickable = true
+    isFocusable = true
     setOnClickListener {
         val latest = rewardsSnapshot
         when {
@@ -195,47 +219,61 @@ internal fun DramaAppActivity.createRocketRewardsWelcomeCard(snapshot: RewardsAp
 /** One-time Starter Quest: visible valid-episode progress, server amount, and explicit claim state. */
 internal fun DramaAppActivity.createRocketRewardsStarterQuestCard(snapshot: RewardsApiClient.Snapshot): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(dp(18), dp(18), dp(18), dp(16))
-    background = rewardVisualSurface(0xFFF1ECFC.toInt(), 0xFFFAF8FF.toInt(), 0xFFE4DDF6.toInt())
-    addView(createRocketRewardsCardHeader(t("starter_quest_title"), R.drawable.ic_rocket_gift), matchParams())
-    addView(TextView(this@createRocketRewardsStarterQuestCard).apply {
-        text = formatCurrencyAmount(snapshot.wallet, snapshot.starterQuest.rewardCash, null, includeUsdReference = false)
-        textSize = 30f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_INK)
-        setPadding(0, dp(10), 0, dp(4))
-    }, matchParams())
+    setPadding(dp(16), dp(16), dp(16), dp(16))
+    background = rocketRewardCardDrawable(20)
+    addView(createRocketRewardsCardHeader(t("starter_quest_title"), R.drawable.ic_checkin_cash_coin_3d, tintColor = null), matchParams())
+    val headerRow = LinearLayout(this@createRocketRewardsStarterQuestCard).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(8), 0, dp(4))
+        addView(TextView(this@createRocketRewardsStarterQuestCard).apply {
+            text = formatCurrencyAmount(snapshot.wallet, snapshot.starterQuest.rewardCash, null, includeUsdReference = false)
+            textSize = 30f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(COLOR_EMERALD_BRIGHT)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(TextView(this@createRocketRewardsStarterQuestCard).apply {
+            text = "${snapshot.starterQuest.progressEpisodes} / ${snapshot.starterQuest.requiredEpisodes}"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(COLOR_GOLD)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = roundedDrawable(COLOR_GOLD_SURFACE, 12).apply {
+                setStroke(dp(1), COLOR_GOLD_STROKE)
+            }
+        })
+    }
+    addView(headerRow, matchParams())
     addView(TextView(this@createRocketRewardsStarterQuestCard).apply {
         text = t("starter_quest_desc", snapshot.starterQuest.requiredEpisodes,
             formatCurrencyAmount(snapshot.wallet, snapshot.starterQuest.rewardCash, null, includeUsdReference = false))
-        textSize = 13f
-        setTextColor(COLOR_REWARD_MUTED)
-        setPadding(0, dp(4), 0, dp(12))
+        textSize = 12f
+        setTextColor(COLOR_TEXT_MUTED)
+        setPadding(0, dp(2), 0, dp(10))
     }, matchParams())
     addView(createRewardVisualProgress(snapshot.starterQuest.progressEpisodes, snapshot.starterQuest.requiredEpisodes), matchParams())
-    addView(TextView(this@createRocketRewardsStarterQuestCard).apply {
-        text = "${snapshot.starterQuest.progressEpisodes} / ${snapshot.starterQuest.requiredEpisodes}"
-        textSize = 20f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(COLOR_INK)
-        setPadding(0, dp(8), 0, dp(4))
-    }, matchParams())
-    if (snapshot.starterQuest.claimable) addView(TextView(this@createRocketRewardsStarterQuestCard).apply {
-        text = t("pending_rewards")
-        textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF15594D.toInt())
-    }, matchParams(bottom = 6))
     val claimAtRender = snapshot.starterQuest.claimable
-    addView(createRewardVisualLink(if (claimAtRender) t("claim_short") else t("keep_watching")) {
-        val latest = rewardsSnapshot
-        when {
-            latest == null -> toast(t("wallet_syncing"))
-            !claimAtRender -> {
-                // A watch-labelled action cannot silently become a cash claim after a refresh.
+    val actionView = if (claimAtRender) {
+        createRocketRewardsAction(t("claim_short")) {
+            val latest = rewardsSnapshot
+            when {
+                latest == null -> toast(t("wallet_syncing"))
+                latest.starterQuest.available && latest.starterQuest.claimable -> claimStarterQuestReward()
+                else -> renderActiveTab()
+            }
+        }.apply {
+            background = emeraldActionDrawable()
+            setTextColor(Color.WHITE)
+        }
+    } else {
+        createRewardVisualLink(t("keep_watching")) {
+            if (rewardsSnapshot == null) toast(t("wallet_syncing")) else {
                 recordUiAction("STARTER_QUEST_GO_WATCH_CLICKED")
                 activeTab = DramaAppActivity.MainTab.HOME
                 renderActiveTab()
             }
-            latest.starterQuest.available && latest.starterQuest.claimable -> claimStarterQuestReward()
-            else -> renderActiveTab()
         }
-    }, matchParams(top = 8))
+    }
+    addView(actionView, matchParams(top = 12))
 }
 
 internal fun DramaAppActivity.claimStarterQuestReward() {
@@ -249,6 +287,6 @@ internal fun DramaAppActivity.claimStarterQuestReward() {
     }, onFailure = { message -> runOnUiThread { toast(message) } })
 }
 
-/** The same calendar geometry is used by the daily card and other light reward surfaces. */
+/** Shared 4+3 cash-labeled check-in strip used across dark reward surfaces. */
 internal fun DramaAppActivity.createRocketRewardsCheckinStrip(snapshot: RewardsApiClient.Snapshot?): View =
     createRocketLightCheckinStrip(snapshot)
