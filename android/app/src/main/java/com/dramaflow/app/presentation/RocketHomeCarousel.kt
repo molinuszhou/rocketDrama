@@ -136,7 +136,6 @@ private class RocketHomePosterCard(
         isClickable = true
         isFocusable = true
         val open = {
-            host.recordUiAction("HOME_FEATURED_CONTENT_SELECTED", mapOf("drama_id" to drama.id, "content_title" to drama.title))
             host.showPlayer(drama, 0)
         }
         setOnClickListener { open() }

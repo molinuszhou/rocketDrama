@@ -1,13 +1,12 @@
 package com.dramaflow.app.presentation
 
+import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.animation.ObjectAnimator
-import android.app.AlertDialog
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -17,11 +16,11 @@ import androidx.core.view.ViewCompat
 import com.bytedance.sdk.shortplay.api.EpisodeData
 import com.bytedance.sdk.shortplay.api.PSSDK
 import com.bytedance.sdk.shortplay.api.ShortPlayFragment
-import com.ss.ttvideoengine.Resolution
 import com.dramaflow.app.R
 import com.dramaflow.app.content.PssdkEpisodeIndexMapper
 import com.dramaflow.app.content.ShortDramaSdkManager
 import com.dramaflow.app.local.LocalDrama
+import com.ss.ttvideoengine.Resolution
 
 private const val SDK_PLAYER_FRAGMENT_TAG = "joyedrama.pssdk.player"
 private const val PLAYER_RESOLUTION_PREFERENCE_KEY = "player_resolution_mode"
@@ -29,10 +28,7 @@ private const val PLAYER_RESOLUTION_STANDARD = "standard"
 private const val PLAYER_RESOLUTION_HIGH = "high"
 
 /**
- * Hosts Pangle/PSSDK's provider-owned media player.
- *
- * PSSDK does not expose drama media URLs. JoyeDrama therefore keeps the SDK as the media layer
- * and uses its public Fragment APIs for episode, speed, seek, lifecycle, reward, and ad control.
+ * Hosts the pure short-drama video player Fragment with zero ad locks or reward overlays.
  */
 internal fun DramaAppActivity.showSdkDramaPlayer(
     catalogDrama: LocalDrama,
@@ -42,9 +38,6 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     previewOnly: Boolean = false,
     playbackServiceVerified: Boolean = false,
 ) {
-    // Directory data can remain browsable during a provider playback outage, but creating the
-    // provider Fragment without SUPPORT leaves users in a dead player surface. Re-check at every
-    // new player entry because support may change with network/region while the app stays alive.
     if (!playbackServiceVerified) {
         shortDramaSdk.checkPlaybackService { status -> runOnUiThread {
             if (status.supported) {
@@ -88,9 +81,7 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     playerReturnTab = if (previewOnly) DramaAppActivity.MainTab.DISCOVER else activeTab
     currentEpisodeIndex = startIndex.coerceIn(0, catalogDrama.episodes.lastIndex.coerceAtLeast(0))
     val requestedResumeSeconds = resumePositionSeconds.coerceAtLeast(0)
-    val restoringExternalAd = pendingExternalAdRestoreEpisodeIndex == currentEpisodeIndex &&
-        (pendingExternalAdRestorePositionSeconds ?: 0) > 0
-    pendingSdkResumeCheckpoint = if (!previewOnly && !restoringExternalAd && requestedResumeSeconds > 0) {
+    pendingSdkResumeCheckpoint = if (!previewOnly && requestedResumeSeconds > 0) {
         SdkResumeCheckpoint(currentEpisodeIndex, requestedResumeSeconds)
     } else {
         null
@@ -107,10 +98,6 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     playerControlsPinnedByUser = false
     playerSpeed = 1.0f
     playerResolutionMode = null
-    resetMidrollInterstitialSession()
-    // This is a real JoyeDrama playback surface even though PSSDK owns the media engine.
-    // Keeping the shared player flag true prevents a reward snapshot from rebuilding the
-    // catalogue over the provider Fragment and permits shared history/reward chrome.
     playerShown = true
     root.removeAllViews()
     root.setBackgroundColor(Color.BLACK)
@@ -119,8 +106,6 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     val container = FrameLayout(this).apply { id = View.generateViewId() }
     sdkPlayerContainerId = container.id
     root.addView(container, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-        // Discover only reserves the persistent Tab bar. Its host information panel overlays the
-        // lower video area so the PSSDK viewport keeps its full, natural browsing height.
         if (previewOnly) bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP)
     })
 
@@ -129,8 +114,8 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
         startEpisodeIndex = currentEpisodeIndex,
         startPositionSeconds = playerProgressSeconds,
         onClose = { runOnUiThread { showCatalog() } },
-        needsEpisodeUnlock = ::needsUnlock,
-        requestEpisodeUnlock = ::requestSdkEpisodeUnlock,
+        needsEpisodeUnlock = { false },
+        requestEpisodeUnlock = { _, listener -> listener?.onShortPlayUnlocked() },
         onEpisodeStarted = { episodeIndex, episode -> onSdkEpisodeStarted(episodeIndex, episode) },
         onItemSelected = { episodeIndex -> onSdkItemSelected(episodeIndex) },
         onPlaybackStateChanged = { episodeIndex, state -> onSdkPlaybackStateChanged(episodeIndex, state) },
@@ -145,26 +130,17 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     supportFragmentManager.beginTransaction()
         .replace(container.id, fragment, SDK_PLAYER_FRAGMENT_TAG)
         .commitNowAllowingStateLoss()
-    // Bootstrap can settle an unlock before, during, or after this Fragment is recreated. The
-    // durable target is consumed only after the public player controls are available.
     root.post {
         if (sdkPlayerShown && supportFragmentManager.findFragmentByTag(SDK_PLAYER_FRAGMENT_TAG) === fragment) {
-            releaseSettledRewardedTargetIfPossible()
-            releasePendingInterstitialIncentiveTargetIfPossible()
             applySavedSdkResolution(fragment)
         }
     }
-    // The provider view can restore system navigation during its own asynchronous initialization.
-    // Re-apply the host window policy after that work settles so the gesture handle does not sit
-    // beneath JoyeDrama's bottom dock.
     root.postDelayed({
         if (sdkPlayerShown && !playerInImmersiveMode) {
             if (previewOnly) configureCatalogWindow() else configurePlayerWindow()
         }
     }, 180L)
 
-    // Preload is advisory: it reduces the chance of a first-frame stall, while a provider
-    // network or entitlement failure still follows the ordinary playback error path.
     root.post {
         if (!sdkPlayerShown || supportFragmentManager.findFragmentByTag(SDK_PLAYER_FRAGMENT_TAG) !== fragment) return@post
         fragment.preLoadVideo(object : PSSDK.ActionResultListener {
@@ -178,9 +154,7 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     }
 
     if (previewOnly) {
-        attachRocketDiscoverPreviewAssetHeader(container)
-        // The title, synopsis and episode entry float over the lower edge of the provider video;
-        // their translucent gradient protects readability without reducing video height.
+        attachRocketDiscoverPreviewHeader(container)
         root.addView(
             createDiscoverDramaInfoPanel(),
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(164), Gravity.BOTTOM).apply {
@@ -194,19 +168,8 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
                 bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 174)
             },
         )
-        root.addView(
-            createFloatingRewardWheel(compact = true),
-            FrameLayout.LayoutParams(dp(116), dp(48), Gravity.END or Gravity.BOTTOM).apply {
-                marginEnd = dp(12)
-                bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 252)
-            },
-        )
         root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
     } else {
-        // PSSDK remains the actual player. These are JoyeDrama controls mapped only to public APIs.
-        // Retain references and explicitly raise them after the Fragment completes its asynchronous
-        // view creation; otherwise a provider-owned video surface can visually cover the lower host
-        // controls on some devices.
         val topBar = createPlayerTopBar()
         playerTopChrome = topBar
         val controlDock = createSdkPlayerControlDock()
@@ -217,15 +180,12 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
         }
         controlsReveal.visibility = View.VISIBLE
         playerControlsRevealButton = controlsReveal
-        val rewardWheel = createFloatingRewardWheel(compact = true)
         val episodeCounter = createPlayerEpisodeCounter()
         playerEpisodeCounterView = episodeCounter
-        root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(132), Gravity.TOP))
+        root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96), Gravity.TOP))
         root.addView(controlDock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
             marginStart = dp(12)
             marginEnd = dp(12)
-            // GONE while playing. When paused it overlays the media instead of reserving a
-            // permanent bottom band beneath the provider's full-height video fragment.
             bottomMargin = 0
         })
         root.addView(controlsReveal, FrameLayout.LayoutParams(dp(86), dp(38), Gravity.END or Gravity.BOTTOM).apply {
@@ -236,16 +196,11 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
             marginStart = dp(14)
             bottomMargin = dp(16)
         })
-        root.addView(rewardWheel, FrameLayout.LayoutParams(dp(108), dp(82), Gravity.END or Gravity.BOTTOM).apply {
-            marginEnd = dp(12)
-            bottomMargin = dp(166)
-        })
         root.post {
             topBar.bringToFront()
             controlDock.bringToFront()
             controlsReveal.bringToFront()
             episodeCounter.bringToFront()
-            rewardWheel.bringToFront()
             ViewCompat.requestApplyInsets(topBar)
             root.invalidate()
         }
@@ -254,7 +209,6 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     showGestureCoachmarkIfNeeded(previewOnly)
 }
 
-/** Opens the provider's recommended first episode while preserving its native vertical episode browsing. */
 internal fun DramaAppActivity.showSdkDiscoverPreview(drama: LocalDrama) {
     val card = sdkDramaCardsByCatalogId[drama.id] ?: run {
         logStatus("PSSDK 推荐预览缺少内容映射：${drama.id}")
@@ -263,7 +217,6 @@ internal fun DramaAppActivity.showSdkDiscoverPreview(drama: LocalDrama) {
     showSdkDramaPlayer(drama, card, startIndex = 0, resumePositionSeconds = 0, previewOnly = true)
 }
 
-/** Opens the existing preview at the current episode without duplicating PSSDK's title metadata. */
 private fun DramaAppActivity.openDiscoverPreviewEpisodes() {
     val drama = selectedDrama ?: return
     val card = sdkDramaCardsByCatalogId[drama.id] ?: return
@@ -325,7 +278,7 @@ private fun DramaAppActivity.createDiscoverDramaInfoPanel(): View = LinearLayout
     val progress = ProgressBar(this@createDiscoverDramaInfoPanel, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 1_000
         this.progress = 0
-        progressTintList = ColorStateList.valueOf(COLOR_EMERALD_BRIGHT)
+        progressTintList = ColorStateList.valueOf(COLOR_ACCENT)
         backgroundTintList = ColorStateList.valueOf(0x44FFFFFF)
     }
     discoverPreviewProgressBar = progress
@@ -343,7 +296,7 @@ private fun DramaAppActivity.createDiscoverDramaInfoPanel(): View = LinearLayout
         contentDescription = t("discover_open_episodes")
         addView(ImageView(this@createDiscoverDramaInfoPanel).apply {
             setImageResource(R.drawable.ic_episode_stack)
-            imageTintList = ColorStateList.valueOf(COLOR_EMERALD_BRIGHT)
+            imageTintList = ColorStateList.valueOf(COLOR_ACCENT)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
         }, LinearLayout.LayoutParams(dp(22), dp(22)))
         addView(TextView(this@createDiscoverDramaInfoPanel).apply {
@@ -360,13 +313,12 @@ private fun DramaAppActivity.createDiscoverDramaInfoPanel(): View = LinearLayout
             textSize = 22f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(COLOR_EMERALD_BRIGHT)
+            setTextColor(COLOR_ACCENT)
         }, LinearLayout.LayoutParams(dp(20), dp(26)))
         setOnClickListener { openEpisodes() }
     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
 }
 
-/** Secondary direct entry, visually floating over the preview like a native episode action. */
 private fun DramaAppActivity.createDiscoverEpisodeFloatButton(): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     gravity = Gravity.CENTER
@@ -399,7 +351,6 @@ private fun DramaAppActivity.createDiscoverEpisodeFloatButton(): View = LinearLa
 }
 
 private fun DramaAppActivity.onSdkItemSelected(episodeIndex: Int) {
-    recordUiAction("PSSDK_EPISODE_SELECTED", mapOf("episode_index" to episodeIndex + 1))
     currentEpisodeIndex = episodeIndex.coerceIn(0, selectedDrama?.episodes?.lastIndex ?: 0)
     if (pendingSdkResumeCheckpoint?.matches(currentEpisodeIndex) == false) {
         pendingSdkResumeCheckpoint = null
@@ -420,9 +371,6 @@ private fun DramaAppActivity.onSdkPlaybackStateChanged(episodeIndex: Int, state:
 
 internal fun DramaAppActivity.showSdkResolutionPicker() {
     val fragment = currentSdkPlayerFragment() ?: return
-    recordUiAction("PLAYER_RESOLUTION_PICKER_OPENED")
-    // Resolution is part of PSSDK's public ShortPlayFragment contract. Calling it directly
-    // keeps the compiler checking this integration rather than silently failing through reflection.
     showBrandedOptionsDialog(
         title = t("resolution"),
         items = listOf(
@@ -432,7 +380,6 @@ internal fun DramaAppActivity.showSdkResolutionPicker() {
     ) { which ->
         val mode = if (which == 0) PLAYER_RESOLUTION_STANDARD else PLAYER_RESOLUTION_HIGH
         val selected = if (mode == PLAYER_RESOLUTION_STANDARD) Resolution.Standard else Resolution.High
-        recordUiAction("PLAYER_RESOLUTION_SELECTED", mapOf("resolution" to mode))
         runCatching { fragment.setResolution(selected) }
             .onSuccess {
                 saveAppliedResolutionMode(mode)
@@ -442,7 +389,6 @@ internal fun DramaAppActivity.showSdkResolutionPicker() {
     }
 }
 
-/** PSSDK exposes a setter but no public getter; render only modes it accepted in this host. */
 internal fun DramaAppActivity.resolutionControlLabel(): String = "${t("resolution")}\n${resolutionModeLabel(playerResolutionMode)}"
 
 private fun DramaAppActivity.resolutionPickerItem(mode: String): String {
@@ -477,7 +423,6 @@ private fun DramaAppActivity.applySavedSdkResolution(fragment: ShortPlayFragment
     runCatching { fragment.setResolution(savedResolution) }
         .onSuccess { saveAppliedResolutionMode(savedMode) }
         .onFailure {
-            // Leave the provider's own adaptive default untouched when this title lacks the saved mode.
             playerResolutionMode = null
             updatePlayerResolutionControl()
             logStatus("PSSDK 未能应用已保存画质：$savedMode")
@@ -495,11 +440,9 @@ private fun DramaAppActivity.showGestureCoachmarkIfNeeded(discoverPreview: Boole
     val preferenceKey = if (discoverPreview) "discover_gesture_coachmark_seen" else "player_gesture_coachmark_seen"
     if (getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(preferenceKey, false)) return
     val coachmark = FrameLayout(this).apply {
-        // The guide is intentionally translucent grey: it informs without turning the content
-        // behind it into a harsh black interruption.
         background = android.graphics.drawable.ColorDrawable(0x66000000)
         isClickable = true
-        setOnClickListener { finishGestureCoachmark(this, preferenceKey, "tap") }
+        setOnClickListener { finishGestureCoachmark(this, preferenceKey) }
     }
     val panel = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -542,23 +485,16 @@ private fun DramaAppActivity.showGestureCoachmarkIfNeeded(discoverPreview: Boole
     }
     coachmark.addView(panel, FrameLayout.LayoutParams(dp(292), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
     root.addView(coachmark, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    userBehaviorReporter.record(
-        "ONBOARDING",
-        "ONBOARDING_GESTURE_GUIDE_SHOWN",
-        mapOf("surface" to if (discoverPreview) "discover" else "player"),
-    )
     coachmark.alpha = 0f
     coachmark.animate().alpha(1f).setDuration(260L).start()
-    root.postDelayed({ if (coachmark.parent != null) finishGestureCoachmark(coachmark, preferenceKey, "timeout") }, 5_000L)
+    root.postDelayed({ if (coachmark.parent != null) finishGestureCoachmark(coachmark, preferenceKey) }, 5_000L)
 }
 
-private fun DramaAppActivity.finishGestureCoachmark(view: View, preferenceKey: String, method: String) {
+private fun DramaAppActivity.finishGestureCoachmark(view: View, preferenceKey: String) {
     (view.parent as? ViewGroup)?.removeView(view)
     getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean(preferenceKey, true).apply()
-    userBehaviorReporter.record("ONBOARDING", "ONBOARDING_GESTURE_GUIDE_COMPLETED", mapOf("method" to method))
 }
 
-/** A small host-owned dock with the single authoritative player progress presentation. */
 private fun DramaAppActivity.createSdkPlayerControlDock(): View = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     setPadding(dp(10), dp(4), dp(10), dp(6))
@@ -570,57 +506,33 @@ private fun DramaAppActivity.createSdkPlayerControlDock(): View = LinearLayout(t
 private fun DramaAppActivity.onSdkEpisodeStarted(episodeIndex: Int, episode: EpisodeData?) {
     sdkPlaybackActive = true
     val safeEpisodeIndex = episodeIndex.coerceIn(0, selectedDrama?.episodes?.lastIndex ?: 0)
-    val restoringExternalPosition = pendingExternalAdRestoreEpisodeIndex == safeEpisodeIndex &&
-        (pendingExternalAdRestorePositionSeconds ?: 0) > 0
     val historyResume = pendingSdkResumeCheckpoint?.takeIf { it.matches(safeEpisodeIndex) }
     if (pendingSdkResumeCheckpoint != null && historyResume == null) {
         pendingSdkResumeCheckpoint = null
         pendingSdkResumeSeekApplied = false
     }
     currentEpisodeIndex = safeEpisodeIndex
-    playerProgressSeconds = if (restoringExternalPosition || historyResume != null) {
-        maxOf(
-            playerProgressSeconds,
-            pendingExternalAdRestorePositionSeconds ?: 0,
-            historyResume?.positionSeconds ?: 0,
-        )
+    playerProgressSeconds = if (historyResume != null) {
+        maxOf(playerProgressSeconds, historyResume.positionSeconds)
     } else {
         0
     }
     playerDurationSeconds = 0
     lastPersistedPlaybackSecond = -1
-    // Episode transition restarts the watch clock but retains the session-level unavailable
-    // attempt cap so an ad-network outage cannot prompt on every short episode.
-    contentWatchSecondsSinceMidroll = 0
-    midrollInterstitialShownInSession = false
-    midrollInterstitialRequestInFlight = false
-    lastMidrollSamplePositionSeconds = -1
     playerIsPaused = false
     updatePauseOverlayVisibility(false)
     updateEpisodeStatus()
     updatePlayerProgress(playerProgressSeconds, 0)
     if (sdkDiscoverPreviewActive) discoverPreviewProgressBar?.progress = 0
-    if (!restoringExternalPosition && historyResume == null) persistPlaybackProgress(0)
+    if (historyResume == null) persistPlaybackProgress(0)
     if (historyResume != null && !pendingSdkResumeSeekApplied) {
         pendingSdkResumeSeekApplied = true
-        // PSSDK's first started callback commonly precedes its Builder start-time seek. Applying
-        // the public seek API once the active item exists prevents that early zero callback from
-        // turning a valid Continue Watching resume into a restart from the first second.
         root.post {
             if (sdkPlayerShown && pendingSdkResumeCheckpoint == historyResume) {
                 currentSdkPlayerFragment()?.setCurrentPlayTimeSeconds(historyResume.positionSeconds)
             }
         }
     }
-    if (pendingExternalAdRestoreEpisodeIndex == currentEpisodeIndex &&
-        (pendingExternalAdRestorePositionSeconds ?: 0) == 0
-    ) {
-        pendingExternalAdRestoreEpisodeIndex = null
-        pendingExternalAdRestorePositionSeconds = null
-        clearExternalAdReturnCheckpoint()
-        logStatus("广告外跳恢复分集已确认：第 ${currentEpisodeIndex + 1} 集")
-    }
-    recordEarlyVideoStarted(provider = "PSSDK", episodeIndex = safeEpisodeIndex)
     episode?.let { logStatus("PSSDK 开始播放分集：${episodeIndex + 1}") }
 }
 
@@ -630,16 +542,11 @@ private fun DramaAppActivity.onSdkEpisodeCompleted(episodeIndex: Int) {
     if (!completedEpisodeKeys.add(key)) return
     currentEpisodeIndex = safeIndex
     persistNextEpisodeResume(safeIndex)
-    recordEarlyVideoCompleted(provider = "PSSDK", episodeIndex = safeIndex)
-    // PSSDK owns the actual transition and preloading. Server reward confirmation must not
-    // block the next episode or race a second host-side startPlayIndex call.
-    recordCompletedEpisodeForRewards(safeIndex) {}
 }
 
 private fun DramaAppActivity.onSdkPlaybackProgress(episodeIndex: Int, rawProgress: Int, rawDuration: Int) {
-    if (!sdkPlayerShown || fullscreenAdInProgress || fullscreenAdRequestInFlight) return
+    if (!sdkPlayerShown) return
     currentEpisodeIndex = episodeIndex.coerceIn(0, selectedDrama?.episodes?.lastIndex ?: 0)
-    // PSSDK 1.8 reports seconds. Keep this defensive normalization for provider updates returning ms.
     val progress = if (rawDuration > 10_000) rawProgress.coerceAtLeast(0) / 1_000 else rawProgress.coerceAtLeast(0)
     val duration = if (rawDuration > 10_000) rawDuration.coerceAtLeast(0) / 1_000 else rawDuration.coerceAtLeast(0)
     sdkPlaybackActive = true
@@ -648,14 +555,6 @@ private fun DramaAppActivity.onSdkPlaybackProgress(episodeIndex: Int, rawProgres
     val historyResume = pendingSdkResumeCheckpoint?.takeIf { it.matches(currentEpisodeIndex) }
     val displayedProgress = historyResume?.displayedProgress(progress) ?: progress
     updatePlayerProgress(displayedProgress, duration)
-    val expectedEpisode = pendingExternalAdRestoreEpisodeIndex
-    val expectedPosition = pendingExternalAdRestorePositionSeconds
-    if (expectedEpisode == currentEpisodeIndex && expectedPosition != null && progress >= expectedPosition) {
-        pendingExternalAdRestoreEpisodeIndex = null
-        pendingExternalAdRestorePositionSeconds = null
-        clearExternalAdReturnCheckpoint()
-        logStatus("广告外跳恢复进度已确认：第 ${currentEpisodeIndex + 1} 集 @${progress}s")
-    }
     if (historyResume != null && historyResume.isConfirmedBy(progress)) {
         pendingSdkResumeCheckpoint = null
         pendingSdkResumeSeekApplied = false
@@ -664,107 +563,34 @@ private fun DramaAppActivity.onSdkPlaybackProgress(episodeIndex: Int, rawProgres
     if (sdkDiscoverPreviewActive && duration > 0) {
         discoverPreviewProgressBar?.progress = (displayedProgress * 1_000 / duration).coerceIn(0, 1_000)
     }
-    if (pendingExternalAdRestoreEpisodeIndex == null && pendingSdkResumeCheckpoint == null) {
+    if (pendingSdkResumeCheckpoint == null) {
         persistPlaybackProgressIfNeeded(displayedProgress)
     }
-    requestMidEpisodeInterstitialIfEligible(progress)
 }
 
 private fun DramaAppActivity.onSdkOverScroll(direction: Int) {
     if (direction == 0 || !sdkPlayerShown) return
     val now = android.os.SystemClock.elapsedRealtime()
     if (sdkDiscoverPreviewActive) {
-        // PSSDK does not consistently emit a boundary callback for both vertical directions across
-        // devices. Prefer the raw gesture direction captured by the host, fall back to its callback
-        // direction, and ignore the callback if the Activity fallback just replaced this Fragment.
         if (now - pssdkLastPreviewDramaSwitchAt < 800L) return
         val capturedDirectionIsFresh = now - pssdkLastVerticalSwipeAt < 1_300L
         val forward = if (capturedDirectionIsFresh) pssdkLastVerticalSwipeWasUp else direction > 0
         pssdkLastPreviewDramaSwitchAt = now
-        switchDramaBySwipe(forward = forward, countTowardInterstitial = true)
+        switchDramaBySwipe(forward = forward)
         return
     }
-    // Normal player vertical gestures are provider-owned. At a title boundary the callback is the
-    // safe point to move to a neighbouring JoyeDrama title while keeping existing ad policy intact.
     switchDramaBySwipe(forward = direction > 0)
 }
 
-private fun DramaAppActivity.startNextSdkEpisodeAfterCompletion(completedIndex: Int) {
-    if (!sdkPlayerShown) return
-    val drama = selectedDrama ?: return
-    val nextIndex = completedIndex + 1
-    if (nextIndex >= drama.total.coerceAtLeast(1)) {
-        switchDramaBySwipe(forward = true)
-        return
-    }
-    playSdkEpisodeAt(nextIndex)
-}
-
-/** Uses only the PSSDK public episode-selection interface and preserves the existing unlock flow. */
 internal fun DramaAppActivity.playSdkEpisodeAt(index: Int) {
     val drama = selectedDrama ?: return
     val safeIndex = index.coerceIn(0, drama.episodes.lastIndex.coerceAtLeast(0))
     val fragment = supportFragmentManager.findFragmentByTag(SDK_PLAYER_FRAGMENT_TAG) as? ShortPlayFragment ?: return
-    if (needsUnlock(safeIndex)) {
-        requestSdkEpisodeUnlock(safeIndex, object : PSSDK.ShortPlayBlockResultListener {
-            override fun onShortPlayUnlocked() {
-                fragment.startPlayIndex(PssdkEpisodeIndexMapper.localPositionToStartPlayIndex(safeIndex))
-            }
-        })
-    } else {
-        fragment.startPlayIndex(PssdkEpisodeIndexMapper.localPositionToStartPlayIndex(safeIndex))
-    }
+    fragment.startPlayIndex(PssdkEpisodeIndexMapper.localPositionToStartPlayIndex(safeIndex))
 }
 
 internal fun DramaAppActivity.currentSdkPlayerFragment(): ShortPlayFragment? =
     supportFragmentManager.findFragmentByTag(SDK_PLAYER_FRAGMENT_TAG) as? ShortPlayFragment
-
-internal fun DramaAppActivity.requestSdkEpisodeUnlock(
-    episodeIndex: Int,
-    listener: PSSDK.ShortPlayBlockResultListener?,
-) {
-    val safeIndex = episodeIndex.coerceIn(0, selectedDrama?.episodes?.lastIndex ?: 0)
-    if (!needsUnlock(safeIndex)) {
-        listener?.onShortPlayUnlocked()
-        return
-    }
-    // PSSDK synchronously asks again when startPlay() follows an ad close. Keep the original
-    // unlock transaction authoritative until it settles, otherwise an unavailable rewarded ad
-    // can recurse through fallback interstitial -> resume -> showAdIfNeed indefinitely.
-    if (episodeTransitionInProgress) {
-        logStatus("PSSDK 分集解锁已在处理中：${safeIndex + 1}")
-        return
-    }
-    if (selectedDrama?.episodes?.getOrNull(safeIndex) == null) return
-    if (fullscreenAdInProgress || fullscreenAdRequestInFlight) {
-        toast(t("ad_loading"))
-        return
-    }
-    episodeTransitionInProgress = true
-    requestRewardedAction(
-        placementId = "rv_episode_pass",
-        targetId = episodeKey(safeIndex),
-        episodeIndex = safeIndex + 1,
-        onSettled = { action ->
-            val unlockCount = action.unlockEpisodeCount.coerceAtLeast(1)
-            (safeIndex until (safeIndex + unlockCount).coerceAtMost(selectedDrama?.episodes?.size ?: safeIndex + 1))
-                .forEach {
-                    unlockedEpisodeKeys.add(episodeKey(it))
-                    sessionUnlockedEpisodeKeys.remove(episodeKey(it))
-                }
-            episodeTransitionInProgress = false
-            listener?.onShortPlayUnlocked()
-        },
-        onSettlementUnavailable = { message ->
-            episodeTransitionInProgress = false
-            logStatus("PSSDK 分集解锁结算失败：$message")
-            toast(t("unlock_settlement_pending_generic"))
-        },
-        onAdUnavailable = {
-            allowEpisodeUnlockAfterAdUnavailable(safeIndex) { listener?.onShortPlayUnlocked() }
-        },
-    )
-}
 
 internal fun DramaAppActivity.dismissSdkDramaPlayerIfShown() {
     if (!sdkPlayerShown) return
@@ -778,12 +604,9 @@ internal fun DramaAppActivity.dismissSdkDramaPlayerIfShown() {
     sdkPlayerContainerId = View.NO_ID
 }
 
-
-/** Handles a provider playback error without falling back to an opaque SDK default dialog. */
 private fun DramaAppActivity.onSdkPlaybackFailure(message: String): Boolean {
     sdkPlaybackActive = false
     playerIsPaused = true
-    recordEarlyVideoPlaybackFailure(provider = "PSSDK", episodeIndex = currentEpisodeIndex, reason = message)
     logStatus("PSSDK playback failed: $message")
     runOnUiThread {
         if (!sdkPlayerShown || isFinishing || isDestroyed) return@runOnUiThread
@@ -806,7 +629,6 @@ private fun DramaAppActivity.onSdkPlaybackFailure(message: String): Boolean {
     return true
 }
 
-/** Captures provider readiness metadata for diagnostics without coupling reward flow to SDK internals. */
 private fun DramaAppActivity.onSdkVideoInfoFetched(episodeIndex: Int, summary: String) {
-    logStatus("PSSDK 视频信息就绪：第 ${episodeIndex + 1} 集${summary.takeIf { it.isNotBlank() }?.let { "，$it" }.orEmpty()}")
+    if (summary.isNotBlank()) logStatus("PSSDK 剧集信息(${episodeIndex + 1})：$summary")
 }

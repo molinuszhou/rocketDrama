@@ -58,23 +58,14 @@ import com.dramaflow.app.BuildConfig
 import com.dramaflow.app.R
 import com.dramaflow.app.presentation.DramaAppActivity.MainTab
 import com.dramaflow.app.i18n.AppLanguage
-import com.dramaflow.app.ads.AdConsent
-import com.dramaflow.app.ads.AdConsentStore
-import com.dramaflow.app.ads.TopOnAdsManager
-import com.dramaflow.app.ads.TopOnSettings
 import com.dramaflow.app.content.ShortDramaSdkManager
 import com.dramaflow.app.local.LocalDrama
 import com.dramaflow.app.local.LocalEpisode
-import com.dramaflow.app.rewards.RewardsApiClient
-import java.text.NumberFormat
 import java.util.Locale
-import java.util.UUID
-import kotlin.random.Random
 
-/** 剧场: goal progress banner + optional continue-watching rail + borderless 3:4 cinema poster grid. */
+/** 剧场: optional continue-watching rail + borderless 3:4 cinema poster grid. */
 internal fun DramaAppActivity.createHomePage(): View = scrollPage { content ->
     val filtered = filteredCatalogItems()
-    rewardsSnapshot?.let { content.addView(createRewardJourneyEntry(it), matchParams(bottom = 12)) }
     val recentWatched = recentWatchedDramas().take(6)
     if (recentWatched.isNotEmpty() && selectedCatalogCategoryId == null && selectedCatalogGenre == null) {
         content.addView(createSectionHeader(t("continue_watching"), ""), matchParams(bottom = 8))
@@ -163,6 +154,69 @@ internal fun DramaAppActivity.createDiscoverPage(): View = scrollPage { content 
 
 internal fun DramaAppActivity.primaryFeaturedDrama(recommended: List<LocalDrama>): LocalDrama? = recommended.firstOrNull() ?: catalogItems.firstOrNull()
 
+/** Placeholder tab for the white-label pure-drama build: clean Coming Soon card with CTA to Theater. */
+internal fun DramaAppActivity.createRewardsComingSoonPage(): View = scrollPage { content ->
+    content.gravity = Gravity.CENTER_HORIZONTAL
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(24), dp(36), dp(24), dp(30))
+        background = rewardVisualSurface(0xFF1F232F.toInt(), COLOR_CARD, COLOR_CARD_STROKE, 24)
+    }
+    card.addView(FrameLayout(this).apply {
+        background = roundedDrawable(COLOR_SURFACE, 38).apply {
+            setStroke(dp(1), COLOR_CARD_STROKE)
+        }
+        addView(ImageView(this@createRewardsComingSoonPage).apply {
+            setImageResource(R.drawable.ic_nav_rewards)
+            imageTintList = ColorStateList.valueOf(COLOR_ACCENT)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
+    }, LinearLayout.LayoutParams(dp(76), dp(76)).apply { bottomMargin = dp(18) })
+    card.addView(TextView(this).apply {
+        text = t("rewards_coming_soon_badge")
+        textSize = 11f
+        typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = 0.08f
+        setTextColor(COLOR_INK)
+        background = primaryActionDrawable(12)
+        setPadding(dp(12), dp(4), dp(12), dp(4))
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        bottomMargin = dp(14)
+    })
+    card.addView(TextView(this).apply {
+        text = t("rewards_coming_soon_title")
+        textSize = 21f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(COLOR_TEXT_PRIMARY)
+    }, matchParams(bottom = 10))
+    card.addView(TextView(this).apply {
+        text = t("rewards_coming_soon_desc")
+        textSize = 14f
+        gravity = Gravity.CENTER
+        setTextColor(COLOR_TEXT_MUTED)
+        setLineSpacing(dp(4).toFloat(), 1f)
+    }, matchParams(bottom = 26))
+    card.addView(TextView(this).apply {
+        text = t("rewards_coming_soon_cta")
+        textSize = 15f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(COLOR_INK)
+        background = primaryActionDrawable(24)
+        setPadding(dp(24), dp(12), dp(24), dp(12))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener {
+            activeTab = MainTab.HOME
+            renderActiveTab()
+        }
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+    content.addView(card, matchParams(top = 36, bottom = 24))
+}
+
 
 internal fun DramaAppActivity.createProfilePage(): View = scrollPage { content ->
         content.addView(createProfileHero(), matchParams(bottom = 18))
@@ -201,11 +255,6 @@ internal fun DramaAppActivity.createProfilePage(): View = scrollPage { content -
         content.addView(createSectionHeader(t("other_settings"), ""), matchParams(top = 4, bottom = 10))
         content.addView(createSettingsRow(t("settings"), t("privacy_terms"), "›") { showSettingsCenter() }, matchParams(bottom = 8))
         content.addView(createSettingsRow(t("language"), AppLanguage.label(this), "›") { showLanguageSettings() }, matchParams(bottom = 16))
-        // This resolves to real CSV audit/export rows in the Debug source set and to a no-op in
-        // Release. Keep the invocation in shared UI so test builds can verify returned ADN and
-        // AppsFlyer/Firebase/Rewards Operations reporting outcomes without exposing them
-        // to production users.
-        addDebugAuditRows(content)
     }
 
 /** Recent viewing and favorites remain concise on the profile landing page, with a full secondary list on demand. */
@@ -264,23 +313,17 @@ internal fun DramaAppActivity.createProfileViewAllRow(title: String, onClick: ()
     setOnClickListener { onClick() }
 }
 
-/** Full-screen secondary list with the ordinary wallet header and bottom navigation retained. */
+/** Full-screen secondary list with the clean header and bottom navigation retained. */
 internal fun DramaAppActivity.showProfileCollectionPage(showFavorites: Boolean) {
-    recordUiAction("PROFILE_COLLECTION_OPENED", mapOf("collection" to if (showFavorites) "favorites" else "watch_history"))
     profileCollectionPageShown = true
     profileCollectionShowsFavorites = showFavorites
-    withdrawalPageShown = false
     activeTab = MainTab.PROFILE
     configureCatalogWindow()
-    gemBalanceAnchor = null
-    gemBalanceLabel = null
-    cashBalanceAnchor = null
-    cashBalanceLabel = null
     val title = if (showFavorites) t("favorites") else t("watch_history")
     val items = if (showFavorites) favoriteDramas() else recentWatchedDramas()
     val content = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false)), dp(16), dp(160))
+        setPadding(dp(16), dp(RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false)), dp(16), dp(96))
         val toolbar = LinearLayout(this@showProfileCollectionPage).apply { gravity = Gravity.CENTER_VERTICAL }
         toolbar.addView(ImageView(this@showProfileCollectionPage).apply {
             setImageResource(R.drawable.ic_arrow_back)
@@ -318,12 +361,8 @@ internal fun DramaAppActivity.showProfileCollectionPage(showFavorites: Boolean) 
     catalogPage = page
     root.removeAllViews()
     root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    root.addView(createPersistentAssetHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP), Gravity.TOP))
+    root.addView(createPureDramaHeader(includeSearch = false), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP), Gravity.TOP))
     root.addView(createBottomNavigation(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_NAV_HEIGHT_DP), Gravity.BOTTOM))
-    root.addView(createFloatingRewardWheel(), FrameLayout.LayoutParams(dp(118), dp(52), Gravity.END or Gravity.BOTTOM).apply {
-        marginEnd = dp(14)
-        bottomMargin = dp(BOTTOM_NAV_HEIGHT_DP + 12)
-    })
 }
 
 internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).apply {
@@ -361,11 +400,9 @@ internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).app
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(topRow, matchParams(bottom = 14))
 
-        // Quick stats row: wallet balance, watched count, favorites count
+        // Quick stats row: watched count and favorites count
         val statsRow = LinearLayout(this@createProfileHero).apply { orientation = LinearLayout.HORIZONTAL }
-        val walletText = rewardsSnapshot?.wallet?.let { formatWalletTotal(it, includeUsdReference = false) } ?: "—"
         val stats = listOf(
-            Triple(t("wallet"), walletText) { rewardsSnapshot?.wallet?.let(::showWithdrawalPage) ?: toast(t("wallet_syncing")) },
             Triple(t("watch_history"), recentWatchedDramas().size.toString()) { showProfileCollectionPage(showFavorites = false) },
             Triple(t("favorites"), favoriteDramas().size.toString()) { showProfileCollectionPage(showFavorites = true) },
         )
@@ -373,7 +410,7 @@ internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).app
             statsRow.addView(LinearLayout(this@createProfileHero).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(8), dp(9), dp(8), dp(9))
+                setPadding(dp(10), dp(10), dp(10), dp(10))
                 background = roundedDrawable(COLOR_SURFACE, 14).apply { setStroke(dp(1), COLOR_CARD_STROKE) }
                 isClickable = true
                 isFocusable = true
@@ -385,9 +422,9 @@ internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).app
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     includeFontPadding = false
-                    setTextColor(if (idx == 0) COLOR_EMERALD_BRIGHT else COLOR_TEXT_PRIMARY)
-                    setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)))
+                    setTextColor(if (idx == 0) COLOR_ACCENT else COLOR_TEXT_PRIMARY)
+                    setAutoSizeTextTypeUniformWithConfiguration(13, 18, 1, TypedValue.COMPLEX_UNIT_SP)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)))
                 addView(TextView(this@createProfileHero).apply {
                     text = label
                     textSize = 11f
@@ -398,27 +435,18 @@ internal fun DramaAppActivity.createProfileHero(): View = LinearLayout(this).app
                     setPadding(0, dp(3), 0, 0)
                 }, matchParams())
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx > 0) marginStart = dp(8)
+                if (idx > 0) marginStart = dp(10)
             })
         }
         addView(statsRow, matchParams())
     }
 
 internal fun DramaAppActivity.scrollPage(build: (LinearLayout) -> Unit): View {
-        // Theater: one 64dp wallet/ad row + 48dp categories + 8dp breathing room.
-        // Home/Profile keep 72dp; rewards start at the top. The real provider
-        // preview has its own container reservation, not this ScrollView's padding.
         val topInset = when (activeTab) {
             MainTab.HOME -> RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = true)
-            MainTab.TASKS -> 0
             else -> RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false)
         }
-        // The floating savings capsule sits above the tab bar on 剧场/我的; reserve enough
-        // bottom room so the last row can scroll clear of it.
-        val bottomInset = when (activeTab) {
-            MainTab.HOME, MainTab.PROFILE -> 160
-            else -> 94
-        }
+        val bottomInset = 92
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(topInset), dp(16), dp(bottomInset))
@@ -500,13 +528,6 @@ internal fun DramaAppActivity.createCategoryTabs(): View = android.widget.Horizo
                 isFocusable = true
                 contentDescription = tab.label
                 setOnClickListener {
-                    recordUiAction(
-                        "CATALOG_CATEGORY_SELECTED",
-                        mapOf(
-                            "category_id" to (tab.category?.id?.toString() ?: "all"),
-                            "category_name" to tab.label,
-                        ),
-                    )
                     if (tab.category == null) selectSdkCatalogCategory(null)
                     else if (tab.category.id < 0) { selectedCatalogCategoryId = null; selectedCatalogGenre = tab.fallbackGenre ?: tab.category.name; renderActiveTab() }
                     else selectSdkCatalogCategory(tab.category)
@@ -601,16 +622,12 @@ internal fun DramaAppActivity.createSearchPrompt(): View = LinearLayout(this).ap
     }
 
 internal fun DramaAppActivity.showSearchPage() {
-        recordUiAction("SEARCH_OPENED")
-        // Match tab navigation: the provider preview must not outlive its view container.
         if (sdkDiscoverPreviewActive) {
             releasePlayer()
             dismissSdkDramaPlayerIfShown()
             discoverPreviewPresented = false
         }
         playerShown = false
-        withdrawalPageShown = false
-        gemBalanceAnchor = null; gemBalanceLabel = null; cashBalanceLabel = null
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(RocketBrowseHeaderLayoutPolicy.scrollTopDp(hasCategories = false)), dp(16), dp(36)) }
         val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         titleRow.addView(ImageView(this@showSearchPage).apply { setImageResource(R.drawable.ic_arrow_back); imageTintList = ColorStateList.valueOf(COLOR_TEXT_PRIMARY); scaleType = ImageView.ScaleType.CENTER_INSIDE; contentDescription = t("back"); isClickable = true; setOnClickListener { renderActiveTab() } }, LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -697,13 +714,12 @@ internal fun DramaAppActivity.showSearchPage() {
         render("")
         root.removeAllViews()
         root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        root.addView(createPersistentAssetHeader(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP), Gravity.TOP))
+        root.addView(createPureDramaHeader(includeSearch = false), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(RocketBrowseHeaderLayoutPolicy.HEADER_HEIGHT_DP), Gravity.TOP))
     }
 
 internal fun DramaAppActivity.createSdkSearchDramaCard(card: ShortDramaSdkManager.DramaCard): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; setPadding(dp(10), dp(10), dp(12), dp(10)); background = roundedDrawable(COLOR_CARD, 18); isClickable = true
         setOnClickListener {
-            recordUiAction("SEARCH_RESULT_SELECTED", mapOf("provider" to "PSSDK", "drama_id" to card.id.toString(), "content_title" to card.title))
             showSdkDramaPlayer(card)
         }
         addView(ImageView(this@createSdkSearchDramaCard).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = posterFallbackDrawable(); load(card.coverUrl) { placeholder(posterFallbackDrawable()); error(posterFallbackDrawable()) } }, LinearLayout.LayoutParams(dp(92), dp(122)))
@@ -782,7 +798,7 @@ internal fun DramaAppActivity.createTheaterContinueWatchingRail(items: List<Loca
                     setTextColor(COLOR_GOLD)
                     setPadding(0, dp(3), 0, dp(5))
                 })
-                addView(createRewardVisualProgress(pct, 100, COLOR_EMERALD_BRIGHT, COLOR_GOLD, 4), matchParams())
+                addView(createVisualProgressBar(pct, 100, COLOR_CORAL_START, COLOR_CORAL_END, 4), matchParams())
             }, LinearLayout.LayoutParams(dp(126), ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         row.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -812,7 +828,6 @@ internal fun DramaAppActivity.createCompactDramaCard(drama: LocalDrama): View = 
         orientation = LinearLayout.VERTICAL
         isClickable = true
         setOnClickListener {
-            recordUiAction("CATALOG_CONTENT_SELECTED", mapOf("drama_id" to drama.id, "content_title" to drama.title))
             showPlayer(drama, 0)
         }
         val poster = FrameLayout(this@createCompactDramaCard).apply {
@@ -859,8 +874,6 @@ internal fun DramaAppActivity.createDiscoverDramaCard(drama: LocalDrama): View =
             addView(TextView(this@createDiscoverDramaCard).apply { text = "${t("continue_watching")} ›"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(COLOR_ACCENT); setPadding(0, dp(18), 0, 0) })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
     }
-
-internal fun DramaAppActivity.createWalletCard(): View = createRewardsWalletSummary()
 
 internal fun DramaAppActivity.createFavoriteRow(drama: LocalDrama): View = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -1003,7 +1016,7 @@ internal fun DramaAppActivity.showSettingsCenter() {
 /** Shows the remotely maintained privacy policy without leaving the app. */
 internal fun DramaAppActivity.showPrivacyPolicyPage() {
     val dialog = Dialog(this)
-    val privacyPolicyUrl = "https://xuanfeather.com/joyedrama/privacy-policy.html"
+    val privacyPolicyUrl = "https://xuanfeather.com/noveldrama/privacy-policy.html"
     val page = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(COLOR_BACKGROUND)
@@ -1106,13 +1119,6 @@ internal fun DramaAppActivity.createDramaCard(drama: LocalDrama, topRank: Int = 
                 background = roundedDrawable(0xB30D0F14.toInt(), 8)
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
                 leftMargin = dp(8); bottomMargin = dp(8)
-            })
-            addView(ImageView(this@createDramaCard).apply {
-                setImageResource(R.drawable.ic_rocket_banknote)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.BOTTOM or Gravity.END).apply {
-                rightMargin = dp(8); bottomMargin = dp(8)
             })
         }
         addView(poster, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(212)))

@@ -1,18 +1,13 @@
 package com.dramaflow.app.presentation
 
-/** Product-wide presentation constants. Feature modules consume these without a supplier-specific namespace. */
+/** Product-wide presentation constants for the pure short-drama build. */
 internal const val MAX_CATALOG_GENRES = 6
 internal const val SHELF_ITEM_LIMIT = 6
-internal const val FREE_EPISODES = 3
-internal const val BOTTOM_NAV_HEIGHT_DP = 68
-// Mirrors the current production first damping-tier policy (2,900,000 reward progress units).
-// Debug builds deliberately bypass this threshold to make the disclosure easy to review.
-internal const val FIRST_DAMPING_TIER_NOTICE_THRESHOLD_UNITS = 2_900_000L
+internal const val BOTTOM_NAV_HEIGHT_DP = 64
 internal const val PREFERENCES = "joyedrama.short_drama"
 internal const val PLAYBACK_HISTORY_PREFERENCES = "joyedrama.playback_history"
 internal const val PERSISTED_DRAMA_LIBRARY_PREFERENCES = "joyedrama.persisted_drama_library"
 internal const val INSTALLATION_KEY = "anonymous_installation_id"
-internal const val SESSION_TOKEN_KEY = "rewards_session_token"
 internal const val STATE_PLAYER_VISIBLE = "state_player_visible"
 internal const val STATE_DRAMA_ID = "state_drama_id"
 internal const val STATE_EPISODE_INDEX = "state_episode_index"
@@ -30,93 +25,26 @@ internal const val APP_RETURN_POSITION_SECONDS = "app_return_position_seconds"
 internal const val APP_RETURN_TASKS_SCROLL_Y = "app_return_tasks_scroll_y"
 internal const val APP_RETURN_SAVED_AT_MILLIS = "app_return_saved_at_millis"
 internal const val APP_RETURN_CHECKPOINT_MAX_AGE_MILLIS = 24 * 60 * 60 * 1_000L
-internal const val AD_RETURN_DRAMA_ID = "ad_return_drama_id"
-internal const val AD_RETURN_EPISODE_INDEX = "ad_return_episode_index"
-internal const val AD_RETURN_POSITION_SECONDS = "ad_return_position_seconds"
-internal const val AD_RETURN_SAVED_AT_MILLIS = "ad_return_saved_at_millis"
-internal const val AD_RETURN_EXTERNAL_SAVED_AT_MILLIS = "ad_return_external_saved_at_millis"
-internal const val AD_RETURN_TAB_NAME = "ad_return_tab_name"
-internal const val AD_RETURN_PLAYER_RETURN_TAB_NAME = "ad_return_player_return_tab_name"
-internal const val AD_RETURN_PLAYER_VISIBLE = "ad_return_player_visible"
-internal const val AD_RETURN_TASKS_SCROLL_Y = "ad_return_tasks_scroll_y"
-internal const val AD_RETURN_WITHDRAWAL_PAGE_SHOWN = "ad_return_withdrawal_page_shown"
-internal const val AD_RETURN_PROFILE_COLLECTION_PAGE_SHOWN = "ad_return_profile_collection_page_shown"
-internal const val AD_RETURN_PROFILE_COLLECTION_SHOWS_FAVORITES = "ad_return_profile_collection_shows_favorites"
-internal const val AD_RETURN_HAS_CATALOG_CATEGORY_ID = "ad_return_has_catalog_category_id"
-internal const val AD_RETURN_CATALOG_CATEGORY_ID = "ad_return_catalog_category_id"
-internal const val AD_RETURN_CATALOG_GENRE = "ad_return_catalog_genre"
-internal const val AD_RETURN_BEHAVIOR_INTERACTION_ID = "ad_return_behavior_interaction_id"
-internal const val AD_RETURN_BEHAVIOR_PLACEMENT_ID = "ad_return_behavior_placement_id"
-internal const val AD_RETURN_BEHAVIOR_FORMAT = "ad_return_behavior_format"
-internal const val AD_RETURN_BEHAVIOR_EARLY_VIDEO_RANK = "ad_return_behavior_early_video_rank"
-internal const val AD_RETURN_CHECKPOINT_MAX_AGE_MILLIS = 10 * 60 * 1_000L
-internal const val PENDING_REWARDED_EVENT_ID = "pending_rewarded_event_id"
-internal const val PENDING_REWARDED_USER_ID = "pending_rewarded_user_id"
-internal const val PENDING_REWARDED_PLACEMENT_ID = "pending_rewarded_placement_id"
-internal const val PENDING_REWARDED_TARGET_ID = "pending_rewarded_target_id"
-internal const val PENDING_REWARDED_EPISODE_INDEX = "pending_rewarded_episode_index"
-internal const val PENDING_REWARDED_SAVED_AT_MILLIS = "pending_rewarded_saved_at_millis"
-internal const val PENDING_REWARDED_STAGE = "pending_rewarded_stage"
-internal const val PENDING_REWARDED_DRAMA_ID = "pending_rewarded_drama_id"
-internal const val PENDING_REWARDED_SETTLEMENT_MAX_AGE_MILLIS = 3 * 24 * 60 * 60 * 1_000L
-internal const val PENDING_INTERSTITIAL_INCENTIVE_EVENT_ID = "pending_interstitial_incentive_event_id"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_USER_ID = "pending_interstitial_incentive_user_id"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_PLACEMENT_ID = "pending_interstitial_incentive_placement_id"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_EPISODE_ID = "pending_interstitial_incentive_episode_id"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_KIND = "pending_interstitial_incentive_kind"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_ORIGINAL_PLACEMENT_ID = "pending_interstitial_incentive_original_placement_id"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_TARGET_ID = "pending_interstitial_incentive_target_id"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_EPISODE_INDEX = "pending_interstitial_incentive_episode_index"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_DRAMA_ID = "pending_interstitial_incentive_drama_id"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_STAGE = "pending_interstitial_incentive_stage"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_SAVED_AT_MILLIS = "pending_interstitial_incentive_saved_at_millis"
-internal const val PENDING_INTERSTITIAL_INCENTIVE_MAX_AGE_MILLIS = 3 * 24 * 60 * 60 * 1_000L
-internal const val TAG = "JoyeDramaPlayer"
-// Obsidian-Charcoal base with restrained multi-color accents (Emerald cash, Coral-Red entertainment, Champagne Gold VIP).
-// Base surfaces stay clean neutral dark grey/black; green is strictly an accent, never a swamp background.
+internal const val TAG = "NovelDramaPlayer"
+
+// Obsidian-Charcoal base with lime-yellow primary CTAs and restrained gold/emerald accents.
 internal const val COLOR_BACKGROUND = 0xFF101217.toInt()
 internal const val COLOR_CARD = 0xFF181B22.toInt()
 internal const val COLOR_CARD_STROKE = 0xFF272C38.toInt()
 internal const val COLOR_SURFACE = 0xFF222631.toInt()
-internal const val COLOR_ACCENT = 0xFF22C55E.toInt()
+internal const val COLOR_ACCENT = 0xFFD7F75B.toInt()
 internal const val COLOR_EMERALD_BRIGHT = 0xFF34D399.toInt()
-internal const val COLOR_EMERALD_END = 0xFF10B981.toInt()
-internal const val COLOR_EMERALD_DEEP = 0xFF101217.toInt()
-internal const val COLOR_EMERALD_SURFACE = 0xFF1B2028.toInt()
-internal const val COLOR_EMERALD_STROKE = 0xFF2E3545.toInt()
-internal const val COLOR_EMERALD_DARK_INK = 0xFFFFFFFF.toInt()
 internal const val COLOR_CORAL_START = 0xFFD7F75B.toInt()
 internal const val COLOR_CORAL_END = 0xFFB5EC46.toInt()
-internal const val COLOR_VIOLET = 0xFF8B5CF6.toInt()
 internal const val COLOR_GOLD = 0xFFF5D77F.toInt()
 internal const val COLOR_GOLD_END = 0xFFE5BE56.toInt()
 internal const val COLOR_GOLD_DARK_INK = 0xFF101217.toInt()
-internal const val COLOR_GOLD_SURFACE = 0xFF24211A.toInt()
-internal const val COLOR_GOLD_STROKE = 0xFF4C3F23.toInt()
-internal const val COLOR_PURPLE = COLOR_VIOLET
 internal const val COLOR_TAB_ACTIVE = 0xFFD7F75B.toInt()
 internal const val COLOR_INK = COLOR_BACKGROUND
-internal const val COLOR_PLUM = COLOR_CARD
 internal const val COLOR_CORAL = 0xFFFF4757.toInt()
 internal const val COLOR_SUNSET = COLOR_CORAL_END
-internal const val COLOR_REWARD_GAIN = COLOR_EMERALD_BRIGHT
-internal const val COLOR_REWARD_ACTION_START = COLOR_CORAL_START
-internal const val COLOR_REWARD_ACTION_END = COLOR_CORAL_END
 internal const val COLOR_REWARD_ACTION_TEXT = COLOR_GOLD_DARK_INK
 internal const val COLOR_FLOATING_GOLD = COLOR_GOLD
-internal const val COLOR_CROWN_CURRENT_SURFACE = 0xFF222531.toInt()
-internal const val COLOR_CROWN_CASH = COLOR_EMERALD_BRIGHT
-internal const val COLOR_CHECKIN_TODAY_SURFACE = COLOR_CORAL_START
 internal const val COLOR_HOME_EPISODE_GOLD = COLOR_GOLD
-internal const val COLOR_AQUA = 0xFF38BDF8.toInt()
-internal const val COLOR_MIST_BLUE = COLOR_CARD
-internal const val COLOR_WARM_PEACH = COLOR_SURFACE
 internal const val COLOR_TEXT_PRIMARY = 0xFFF8FAFC.toInt()
 internal const val COLOR_TEXT_MUTED = 0xFF94A3B8.toInt()
-// Unified neutral obsidian rewards surface.
-internal const val COLOR_REWARD_PAGE = COLOR_BACKGROUND
-internal const val COLOR_REWARD_CARD = COLOR_CARD
-internal const val COLOR_REWARD_SURFACE = COLOR_SURFACE
-internal const val COLOR_REWARD_MUTED = COLOR_TEXT_MUTED
-internal const val COLOR_REWARD_ICON = COLOR_GOLD
-internal const val COLOR_REWARD_OUTLINE = COLOR_CARD_STROKE
