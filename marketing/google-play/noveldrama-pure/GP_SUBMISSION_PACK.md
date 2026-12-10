@@ -2,7 +2,7 @@
 
 - **应用名称**：`NovelDrama - Short Dramas`
 - **包名 (`applicationId`)**：`com.rocketfire.novdrama`
-- **当前版本**：`1.0.0` (`versionCode = 1`)
+- **当前版本**：`1.0.0` (`versionCode = 2`)
 - **分支**：`white-label/pure-drama`
 - **产品形态**：纯短剧流媒体应用（**无广告 SDK、无网赚/提现功能、无需登录即可观看**；底部「奖励」Tab 为纯净“即将上线”占位页）
 - **配套素材目录**：[marketing/google-play/noveldrama-pure/](file:///D:/work/NovelDrama/pure-drama/marketing/google-play/noveldrama-pure)
