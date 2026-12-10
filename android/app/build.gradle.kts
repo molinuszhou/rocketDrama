@@ -1,4 +1,4 @@
-import java.util.Properties
+﻿import java.util.Properties
 
 val integrationProperties = Properties().apply {
     val localFile = rootProject.file("local.properties")
@@ -49,8 +49,8 @@ android {
         applicationId = formalApplicationId
         minSdk = 26
         targetSdk = 36
-        versionCode = 100
-        versionName = "1.7.5.0-pure"
+        versionCode = 1
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
