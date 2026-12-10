@@ -150,9 +150,10 @@ internal fun DramaAppActivity.showPendingShortDramaCatalogDiagnostic() {
     }
     if (shortDramaDiagnosticDialogShowing || shownShortDramaDiagnostic == message) return
     shortDramaDiagnosticDialogShowing = true
+    logStatus("Catalog diagnostic detail: $message")
     val dialog = showBrandedChoiceDialog(
         title = t("short_drama_diagnostic_title"),
-        message = message,
+        message = t("short_drama_region_or_network_message"),
         primaryLabel = t("retry"),
         onPrimary = {
             shownShortDramaDiagnostic = message
