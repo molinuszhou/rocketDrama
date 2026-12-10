@@ -249,6 +249,7 @@ object AppLanguage {
         "settings" to all("Settings", "Configurações", "Ajustes", "Réglages", "Pengaturan", "设置", "設定"),
         "ad_settings" to all("Ad settings", "Configurações de anúncios", "Ajustes de anuncios", "Réglages des publicités", "Pengaturan iklan", "广告设置", "廣告設定"),
         "privacy_terms" to all("Privacy terms", "Termos de privacidade", "Términos de privacidad", "Conditions de confidentialité", "Ketentuan privasi", "隐私条款", "隱私條款"),
+        "terms_of_use" to all("Terms of Use", "Termos de Uso", "Términos de uso", "Conditions d'utilisation", "Ketentuan Penggunaan", "使用条款", "使用條款"),
         "open_in_browser" to all("Open in browser", "Abrir no navegador", "Abrir en el navegador", "Ouvrir dans le navigateur", "Buka di browser", "在浏览器中打开", "在瀏覽器中開啟"),
         "browser_unavailable" to all("No browser is available on this device.", "Nenhum navegador está disponível neste dispositivo.", "No hay ningún navegador disponible en este dispositivo.", "Aucun navigateur n'est disponible sur cet appareil.", "Tidak ada browser yang tersedia di perangkat ini.", "此设备没有可用的浏览器。", "此裝置沒有可用的瀏覽器。"),
         "app_version" to all("Version", "Versão", "Versión", "Version", "Versi", "当前版本", "目前版本"),

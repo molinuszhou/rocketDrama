@@ -1002,7 +1002,7 @@ internal fun DramaAppActivity.createSettingsRow(title: String, subtitle: String,
         }
     }
 
-/** A release-facing settings surface: privacy controls, version and anonymous support identifier. */
+/** A release-facing settings surface: legal policies, version and anonymous support identifier. */
 internal fun DramaAppActivity.showSettingsCenter() {
     val details = "${t("app_version")} ${BuildConfig.VERSION_NAME}\n${t("user_uid")}: ${anonymousInstallationId()}"
     showBrandedChoiceDialog(
@@ -1010,13 +1010,20 @@ internal fun DramaAppActivity.showSettingsCenter() {
         message = details,
         primaryLabel = t("privacy_terms"),
         onPrimary = { showPrivacyPolicyPage() },
+        secondaryLabel = t("terms_of_use"),
+        onSecondary = { showTermsOfUsePage() },
     )
 }
 
-/** Shows the remotely maintained privacy policy without leaving the app. */
-internal fun DramaAppActivity.showPrivacyPolicyPage() {
+internal fun DramaAppActivity.showPrivacyPolicyPage() =
+    showLegalDocumentPage(t("privacy_terms"), "https://joyelleasia.com/noveldrama/privacy-policy.html")
+
+internal fun DramaAppActivity.showTermsOfUsePage() =
+    showLegalDocumentPage(t("terms_of_use"), "https://joyelleasia.com/noveldrama/terms-of-use.html")
+
+/** Shows a remotely maintained legal document inside the app without leaving the current session. */
+internal fun DramaAppActivity.showLegalDocumentPage(title: String, documentUrl: String) {
     val dialog = Dialog(this)
-    val privacyPolicyUrl = "https://xuanfeather.com/noveldrama/privacy-policy.html"
     val page = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(COLOR_BACKGROUND)
@@ -1027,7 +1034,7 @@ internal fun DramaAppActivity.showPrivacyPolicyPage() {
         setBackgroundColor(COLOR_CARD)
     }
     toolbar.addView(TextView(this).apply {
-        text = t("privacy_terms")
+        text = title
         textSize = 19f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(COLOR_TEXT_PRIMARY)
@@ -1041,7 +1048,7 @@ internal fun DramaAppActivity.showPrivacyPolicyPage() {
         setPadding(dp(8), 0, dp(8), 0)
         isClickable = true
         setOnClickListener {
-            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(privacyPolicyUrl))
+            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(documentUrl))
             if (browserIntent.resolveActivity(packageManager) != null) {
                 dialog.dismiss()
                 startActivity(browserIntent)
@@ -1066,7 +1073,7 @@ internal fun DramaAppActivity.showPrivacyPolicyPage() {
         settings.domStorageEnabled = false
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
-        loadUrl(privacyPolicyUrl)
+        loadUrl(documentUrl)
     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     dialog.setContentView(page)
     dialog.setCanceledOnTouchOutside(true)
