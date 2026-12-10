@@ -52,6 +52,12 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        ndk {
+            // PSSDK only ships full native libs for arm64-v8a (16 KB aligned) and armeabi-v7a;
+            // exclude incomplete/4 KB transitive x86_64, x86, and armeabi stubs.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("boolean", "SHORT_DRAMA_SDK_ENABLED", "true")
@@ -88,7 +94,10 @@ android {
     }
 
     buildFeatures { buildConfig = true }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    packaging {
+        jniLibs { useLegacyPackaging = false }
+        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    }
 }
 
 dependencies {
