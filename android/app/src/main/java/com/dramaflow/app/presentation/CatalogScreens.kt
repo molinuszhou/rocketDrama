@@ -1016,10 +1016,10 @@ internal fun DramaAppActivity.showSettingsCenter() {
 }
 
 internal fun DramaAppActivity.showPrivacyPolicyPage() =
-    showLegalDocumentPage(t("privacy_terms"), "https://joyelleasia.com/noveldrama/privacy-policy.html")
+    showLegalDocumentPage(t("privacy_terms"), "https://www.joyelleasia.com/noveldrama/privacy-policy.html")
 
 internal fun DramaAppActivity.showTermsOfUsePage() =
-    showLegalDocumentPage(t("terms_of_use"), "https://joyelleasia.com/noveldrama/terms-of-use.html")
+    showLegalDocumentPage(t("terms_of_use"), "https://www.joyelleasia.com/noveldrama/terms-of-use.html")
 
 /** Shows a remotely maintained legal document inside the app without leaving the current session. */
 internal fun DramaAppActivity.showLegalDocumentPage(title: String, documentUrl: String) {

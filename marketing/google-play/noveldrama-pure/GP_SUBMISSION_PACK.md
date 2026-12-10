@@ -196,8 +196,8 @@
 | 免费或付费 (Free or paid) | **Free** |
 | 类别 (Category) | **Entertainment（娱乐）** |
 | 标签 (Tags，最多 5 个) | `Streaming`、`Drama`、`Movies & TV`、`Entertainment`、`Video players & editors` |
-| 隐私政策链接 (Privacy Policy URL) | `https://joyelleasia.com/noveldrama/privacy-policy.html` *(已生成新版静态页面 `privacy-policy.html`，上传至服务器该路径即可，与商业版 `/joyedrama/privacy-policy.html` 互不冲突)* |
-| 联系邮箱 (Support email) | `contact@joyelleasia.com`（开发者：**Joyelle Asia Limited**，官网：`https://joyelleasia.com`，使用条款：`https://joyelleasia.com/noveldrama/terms-of-use.html`） |
+| 隐私政策链接 (Privacy Policy URL) | `https://www.joyelleasia.com/noveldrama/privacy-policy.html` *(已生成新版静态页面 `noveldrama/privacy-policy.html`，上传至服务器该路径即可，与商业版 `/joyedrama/privacy-policy.html` 互不冲突)* |
+| 联系邮箱 (Support email) | `contact@joyelleasia.com`（开发者：**Joyelle Asia Limited**，官网：`https://www.joyelleasia.com`，使用条款：`https://www.joyelleasia.com/noveldrama/terms-of-use.html`） |
 
 ---
 
@@ -267,6 +267,6 @@ Thank you for your review!
 ## 六、上线前最后自检清单（Pre-Upload Checklist）
 
 1. [ ] 使用 `android/scripts/build-google-play-aab.ps1` 或 `./gradlew :app:bundleRelease` 在 `white-label/pure-drama` 分支打出正式签名的 `.aab`（确认已配置 `SHORT_DRAMA_*` 参数与正式 keystore）。
-2. [ ] 将本目录下的 `privacy-policy.html` 与 `terms-of-use.html` 上传部署到 `https://joyelleasia.com/noveldrama/privacy-policy.html` 和 `https://joyelleasia.com/noveldrama/terms-of-use.html`，并验证 HTTPS 均可直接打开。
+2. [ ] 将本目录下的 `noveldrama/privacy-policy.html` 与 `noveldrama/terms-of-use.html` 上传部署到 `https://www.joyelleasia.com/noveldrama/privacy-policy.html` 和 `https://www.joyelleasia.com/noveldrama/terms-of-use.html`，并验证 HTTPS 均可直接打开。
 3. [ ] 上传 `app_icon_512x512.png`、`feature_graphic_1024x500.png` 及 5 张 `1080×1920` 手机截图。
 4. [ ] 确认 Play Console 中 **Ads = No**、**Financial features = No**、**Target audience = 13+**、**Data Safety 无 Advertising 用途**。
