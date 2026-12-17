@@ -66,6 +66,9 @@ import java.util.Locale
 /** 剧场: optional continue-watching rail + borderless 3:4 cinema poster grid. */
 internal fun DramaAppActivity.createHomePage(): View = scrollPage { content ->
     val filtered = filteredCatalogItems()
+    if (shortDramaSdk.playbackService().isRegionUnsupported) {
+        content.addView(createRegionNoticeBanner(), matchParams(bottom = 14))
+    }
     val recentWatched = recentWatchedDramas().take(6)
     if (recentWatched.isNotEmpty() && selectedCatalogCategoryId == null && selectedCatalogGenre == null) {
         content.addView(createSectionHeader(t("continue_watching"), ""), matchParams(bottom = 8))
@@ -131,6 +134,12 @@ internal fun DramaAppActivity.createDiscoverPage(): View = scrollPage { content 
         val recommended = recommendedCatalogItems()
         if (catalogItems.isEmpty()) {
             content.addView(createCatalogLoadingSkeleton(), matchParams(bottom = 18))
+            return@scrollPage
+        }
+        if (shortDramaSdk.playbackService().isRegionUnsupported) {
+            content.addView(createRegionNoticeBanner(), matchParams(bottom = 14))
+            content.addView(createSectionHeader(t("recommended"), t("region_preview_badge")), matchParams(bottom = 10))
+            addDramaGrid(content, recommended.ifEmpty { catalogItems })
             return@scrollPage
         }
         // PSSDK exposes a universal requestFeedList catalogue but no separately embeddable feed-player
@@ -254,7 +263,8 @@ internal fun DramaAppActivity.createProfilePage(): View = scrollPage { content -
 
         content.addView(createSectionHeader(t("other_settings"), ""), matchParams(top = 4, bottom = 10))
         content.addView(createSettingsRow(t("settings"), t("privacy_terms"), "›") { showSettingsCenter() }, matchParams(bottom = 8))
-        content.addView(createSettingsRow(t("language"), AppLanguage.label(this), "›") { showLanguageSettings() }, matchParams(bottom = 16))
+        content.addView(createSettingsRow(t("language"), AppLanguage.label(this), "›") { showLanguageSettings() }, matchParams(bottom = 8))
+        content.addView(createSettingsRow(t("view_supported_regions"), "41", "›") { showSupportedRegionsDialog() }, matchParams(bottom = 16))
     }
 
 /** Recent viewing and favorites remain concise on the profile landing page, with a full secondary list on demand. */
@@ -732,21 +742,33 @@ internal fun DramaAppActivity.createSdkSearchDramaCard(card: ShortDramaSdkManage
     }
 
 internal fun DramaAppActivity.showSdkDramaPlayer(card: ShortDramaSdkManager.DramaCard) {
+        val catalogDrama = sdkCatalogDrama(card)
+        if (shortDramaSdk.playbackService().isRegionUnsupported) {
+            showRegionDramaPreviewDialog(catalogDrama)
+            return
+        }
         shortDramaSdk.checkPlaybackService { status -> runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             if (!status.supported) {
-                showBrandedChoiceDialog(
-                    title = t("sdk_playback_unavailable_title"),
-                    message = t("sdk_service_unavailable_message", status.reason),
-                    primaryLabel = t("retry"),
-                    onPrimary = { showSdkDramaPlayer(card) },
-                    secondaryLabel = t("back"),
-                    onSecondary = ::renderActiveTab,
-                )
+                logStatus("PSSDK 播放服务不可用：${status.reason}")
+                if (status.isRegionUnsupported) {
+                    if (!playerShown) renderActiveTab()
+                    showRegionDramaPreviewDialog(catalogDrama)
+                } else {
+                    showBrandedChoiceDialog(
+                        title = t("sdk_playback_unavailable_title"),
+                        message = t("sdk_service_unavailable_message"),
+                        primaryLabel = t("retry"),
+                        onPrimary = { showSdkDramaPlayer(card) },
+                        secondaryLabel = t("back"),
+                        onSecondary = ::renderActiveTab,
+                    )
+                }
                 return@runOnUiThread
             }
             val catalogId = sdkCatalogId(card.id)
             sdkDramaCardsByCatalogId[catalogId] = card
-            showSdkDramaPlayer(sdkCatalogDrama(card), card, startIndex = 0)
+            showSdkDramaPlayer(catalogDrama, card, startIndex = 0, playbackServiceVerified = true)
         } }
     }
 

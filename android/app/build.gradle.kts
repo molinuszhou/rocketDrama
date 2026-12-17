@@ -49,7 +49,7 @@ android {
         applicationId = formalApplicationId
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "1.0.0"
 
         ndk {
@@ -107,7 +107,7 @@ dependencies {
     implementation("androidx.annotation:annotation:1.2.0")
 
     // Pure short-drama catalog and player SDK (no ad or reward SDKs).
-    implementation("com.bytedance.dramaverse:pssdk:1.8.0.0")
+    implementation("com.bytedance.dramaverse:pssdk:2.1.0.1")
 
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")

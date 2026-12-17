@@ -2,7 +2,7 @@
 
 - **应用名称**：`NovelDrama - Short Dramas`
 - **包名 (`applicationId`)**：`com.rocketfire.novdrama`
-- **当前版本**：`1.0.0` (`versionCode = 2`)
+- **当前版本**：`1.0.0` (`versionCode = 3`，已升级 `PSSDK 2.1.0.1` + `BytePlus VOD 1.52.200.1` 并通过 16 KB 对齐校验)
 - **分支**：`white-label/pure-drama`
 - **产品形态**：纯短剧流媒体应用（**无广告 SDK、无网赚/提现功能、无需登录即可观看**；底部「奖励」Tab 为纯净“即将上线”占位页）
 - **配套素材目录**：[marketing/google-play/noveldrama-pure/](file:///D:/work/NovelDrama/pure-drama/marketing/google-play/noveldrama-pure)
@@ -224,7 +224,7 @@
 - Appeal to children（是否面向儿童吸引设计）：选 **No**。
 
 ### 5. Data Safety（数据安全表 — 精确填写）
-> 白包移除了广告 SDK、AppsFlyer、Firebase 及 Rewards 后端，仅保留短剧内容引擎 `PSSDK (com.bytedance.dramaverse:pssdk:1.8.0.0)`，其会携带匿名设备标识与基础播放诊断数据用于内容下发与鉴权。
+> 白包移除了广告 SDK、AppsFlyer、Firebase 及 Rewards 后端，仅保留短剧内容引擎 `PSSDK (com.bytedance.dramaverse:pssdk:2.1.0.1)`，其会携带匿名设备标识与基础播放诊断数据用于内容下发与鉴权。
 
 - **Does your app collect or share any of the required user data types?** → **Yes**
 - **Is all of the user data collected by your app encrypted in transit?** → **Yes**（HTTPS/TLS）
@@ -245,11 +245,26 @@
 - **Financial features**：No（无任何金融/提现/钱包功能）
 - **Health apps**：No
 - **Advertising ID declaration（广告 ID 声明）**：
-  - 注意：`pssdk:1.8.0.0` 传递依赖了 `play-services-ads-identifier`（用于设备/内容授权识别）。若 Play Console 扫描到 `AD_ID` 权限，请在 Advertising ID 问卷中选择 **Yes → 仅勾选 App functionality & Fraud prevention, security, and compliance**（不要勾选 Advertising or marketing）。
+  - 注意：`pssdk:2.1.0.1` 传递依赖了 `play-services-ads-identifier`（用于设备/内容授权识别）。若 Play Console 扫描到 `AD_ID` 权限，请在 Advertising ID 问卷中选择 **Yes → 仅勾选 App functionality & Fraud prevention, security, and compliance**（不要勾选 Advertising or marketing）。
 
 ---
 
-## 五、给 Google Play 审核团队的附言（App Review Notes，可选直接复制）
+## 五、Google Play 分发国家/地区勾选清单（务必严格按此 41 个授权地区勾选）
+
+> ⚠️ **关键提醒**：Dramaverse 短剧 SDK 因内容版权地域授权协议限制，**仅支持以下 41 个国家/地区播放视频**（**不包含美国、英国、加拿大、印度、欧盟绝大部分国家、中国大陆及港澳**）。请在 Play Console **正式版 → 国家/地区** 中**仅勾选**以下列表内的地区（若白俄罗斯等极个别地区在 Play Console 受政策不可勾选，跳过即可）：
+
+| 区域 | 需勾选的国家 / 地区（英文 / 中文对照） | 数量 |
+|---|---|---|
+| **东亚与东南亚** | Taiwan (中国台湾)、Thailand (泰国)、Vietnam (越南)、Malaysia (马来西亚)、Indonesia (印度尼西亚)、Philippines (菲律宾)、Singapore (新加坡)、Cambodia (柬埔寨)、Japan (日本)、South Korea (韩国) | 10 |
+| **大洋洲** | Australia (澳大利亚)、New Zealand (新西兰) | 2 |
+| **拉丁美洲** | Brazil (巴西)、Argentina (阿根廷)、Chile (智利)、Colombia (哥伦比亚)、Ecuador (厄瓜多尔)、Peru (秘鲁)、Uruguay (乌拉圭)、Mexico (墨西哥) | 8 |
+| **中东与中南亚** | Saudi Arabia (沙特阿拉伯)、United Arab Emirates (阿联酋)、Turkey (土耳其)、Kazakhstan (哈萨克斯坦)、Pakistan (巴基斯坦)、Kuwait (科威特)、Iraq (伊拉克)、Qatar (卡塔尔)、Jordan (约旦)、Oman (阿曼)、Bahrain (巴林)、Lebanon (黎巴嫩)、Sri Lanka (斯里兰卡) | 13 |
+| **东欧与高加索** | Azerbaijan (阿塞拜疆)、Belarus (白俄罗斯，若不可选则跳过)、Ukraine (乌克兰) | 3 |
+| **非洲** | Egypt (埃及)、South Africa (南非)、Morocco (摩洛哥)、Kenya (肯尼亚)、Algeria (阿尔及利亚) | 5 |
+
+---
+
+## 六、给 Google Play 审核团队的附言（App Review Notes，务必复制填写）
 
 ```text
 Hello Google Play Review Team,
@@ -259,12 +274,17 @@ NovelDrama (com.rocketfire.novdrama) is a pure short-drama video streaming app.
 - This version contains NO third-party advertising SDKs, NO in-app purchases, and NO cash/reward withdrawal features.
 - The "Rewards" bottom navigation tab is currently a static "Coming Soon" placeholder screen with a quick link back to the Drama Theater and does not collect user data or offer any active promotions.
 
+IMPORTANT NOTE ON REGIONAL CONTENT LICENSING:
+- Due to content licensing agreements with our short-drama provider, video playback is licensed ONLY in the 41 selected countries/regions configured in Play Console (including Singapore, Japan, South Korea, Taiwan, Thailand, Indonesia, Malaysia, Philippines, Vietnam, Australia, New Zealand, Brazil, Mexico, Saudi Arabia, UAE, Turkey, South Africa, etc.). Video playback is NOT licensed in the United States, India, Canada, or the EU/UK.
+- If a reviewer opens the app from an unlicensed region, the app intentionally displays a regional licensing notice banner and opens an interactive Drama Preview sheet (showing synopsis, metadata, Favorites toggle, and the full list of 41 supported regions) instead of an error screen.
+- To verify full HD video streaming and episode playback, please test from any supported region (e.g., Singapore, Japan, Australia, Thailand, or Brazil).
+
 Thank you for your review!
 ```
 
 ---
 
-## 六、上线前最后自检清单（Pre-Upload Checklist）
+## 七、上线前最后自检清单（Pre-Upload Checklist）
 
 1. [ ] 使用 `android/scripts/build-google-play-aab.ps1` 或 `./gradlew :app:bundleRelease` 在 `white-label/pure-drama` 分支打出正式签名的 `.aab`（确认已配置 `SHORT_DRAMA_*` 参数与正式 keystore）。
 2. [ ] 将本目录下的 `noveldrama/privacy-policy.html` 与 `noveldrama/terms-of-use.html` 上传部署到 `https://www.joyelleasia.com/noveldrama/privacy-policy.html` 和 `https://www.joyelleasia.com/noveldrama/terms-of-use.html`，并验证 HTTPS 均可直接打开。

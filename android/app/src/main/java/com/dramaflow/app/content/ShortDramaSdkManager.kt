@@ -55,11 +55,30 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         val hasMore: Boolean,
     )
 
+    /** PSSDK's server-side availability classification. */
+    enum class PlaybackAvailability {
+        UNCHECKED,
+        SUPPORTED,
+        REGION_NOT_SUPPORTED,
+        NETWORK_ERROR,
+    }
+
     /** PSSDK's server-side availability check: SUPPORT, NOT_SUPPORT or NETWORK_ERROR. */
     data class PlaybackServiceStatus(
         val checked: Boolean,
         val supported: Boolean,
+        val availability: PlaybackAvailability,
         val reason: String,
+    ) {
+        val isRegionUnsupported: Boolean
+            get() = availability == PlaybackAvailability.REGION_NOT_SUPPORTED
+    }
+
+    /** Normalized runtime playback failure from PSSDK detail player. */
+    data class PlaybackFailure(
+        val code: Int,
+        val message: String,
+        val isRegionUnsupported: Boolean,
     )
 
     @Volatile
@@ -73,6 +92,7 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
     private var playbackServiceStatus = PlaybackServiceStatus(
         checked = false,
         supported = false,
+        availability = PlaybackAvailability.UNCHECKED,
         reason = "PSSDK playback service has not been checked",
     )
 
@@ -162,9 +182,9 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
             deliverFailure(Initialization.Failed("短剧 SDK 初始化超时，请稍后重试"))
         }
         mainHandler.postDelayed(initializationTimeout, SDK_INITIALIZATION_TIMEOUT_MS)
-        // SDK 内容语言与界面语言独立：UI 使用六语词典；SDK 请求使用内容方支持的标准语言码。
+        // SDK 内容语言与界面语言独立：UI 使用七语词典；SDK 请求使用内容方支持的标准语言码（法语等未支持语种兜底为英语）。
         runCatching {
-            PSSDK.setContentLanguage(contentLanguageFor(AppLanguage.tag(appContext)))
+            PSSDK.setContentLanguages(contentLanguagesFor(AppLanguage.tag(appContext)))
             PSSDK.init(appContext, config, object : PSSDK.PSSDKInitListener {
                 override fun onInitFinished(success: Boolean, error: PSSDK.ErrorInfo?) {
                     initialized = success
@@ -247,7 +267,13 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         }
         mainHandler.postDelayed(discoveryTimeout, DISCOVERY_TIMEOUT_MS)
 
-        PSSDK.requestFeedList(page.coerceAtLeast(FIRST_PAGE), pageSize, object : PSSDK.FeedListResultListener {
+        val normalizedPage = page.coerceAtLeast(FIRST_PAGE)
+        val feedParams = PSSDK.QueryRequestParameters().apply {
+            index = normalizedPage
+            count = pageSize
+            videoOrientation = ShortPlay.VIDEO_ORIENTATION_PORTRAIT
+        }
+        PSSDK.requestFeedList(feedParams, object : PSSDK.FeedListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay>?) {
                 popular = result?.dataList.orEmpty().map(::toCard)
                 popularHasMore = result?.hasMore == true
@@ -260,7 +286,12 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
             }
         })
 
-        PSSDK.requestNewDrama(page.coerceAtLeast(FIRST_PAGE), pageSize, object : PSSDK.FeedListResultListener {
+        val latestParams = PSSDK.LatestDramaRequestParameters().apply {
+            index = normalizedPage
+            count = pageSize
+            videoOrientation = ShortPlay.VIDEO_ORIENTATION_PORTRAIT
+        }
+        PSSDK.requestNewDrama(latestParams, object : PSSDK.FeedListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay>?) {
                 latest = result?.dataList.orEmpty().map(::toCard)
                 latestHasMore = result?.hasMore == true
@@ -274,7 +305,7 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         })
 
         // Categories are stable across feed pages; only request them with the first page.
-        if (page == FIRST_PAGE) PSSDK.requestCategoryList("", object : PSSDK.CategoryListResultListener {
+        if (page == FIRST_PAGE) PSSDK.requestCategoryList(primaryContentLanguage(), object : PSSDK.CategoryListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay.ShortPlayCategory>?) {
                 categories = result?.dataList.orEmpty().map { category ->
                     Category(category.id, category.name.orEmpty(), category.count)
@@ -290,7 +321,7 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
     /** Reads provider category metadata separately; feed delivery intentionally never waits on this optional call. */
     fun loadCategories(onSuccess: (List<Category>) -> Unit, onFailure: (String) -> Unit) {
         if (!initialized && !PSSDK.hasInitialized()) { onFailure("Short-drama SDK is not initialized"); return }
-        PSSDK.requestCategoryList("", object : PSSDK.CategoryListResultListener {
+        PSSDK.requestCategoryList(primaryContentLanguage(), object : PSSDK.CategoryListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay.ShortPlayCategory>?) =
                 onSuccess(result?.dataList.orEmpty().map { Category(it.id, it.name.orEmpty(), it.count) }.filter { it.name.isNotBlank() })
             override fun onFail(error: PSSDK.ErrorInfo?) = onFailure("Short-drama category list failed: ${error?.code ?: -1} ${error?.msg.orEmpty()}")
@@ -306,7 +337,13 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         onFailure: (String) -> Unit,
     ) {
         if (!initialized && !PSSDK.hasInitialized()) { onFailure("Short-drama SDK is not initialized"); return }
-        PSSDK.requestFeedListByCategoryIds(listOf(categoryId), emptyList(), page.coerceAtLeast(FIRST_PAGE), pageSize, object : PSSDK.FeedListResultListener {
+        val categoryParams = PSSDK.QueryRequestParameters().apply {
+            setCategoryIds(listOf(categoryId))
+            index = page.coerceAtLeast(FIRST_PAGE)
+            count = pageSize
+            videoOrientation = ShortPlay.VIDEO_ORIENTATION_PORTRAIT
+        }
+        PSSDK.requestFeedListByCategoryIds(categoryParams, object : PSSDK.FeedListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay>?) =
                 onSuccess(PagedCards(result?.dataList.orEmpty().map(::toCard), result?.hasMore == true))
             override fun onFail(error: PSSDK.ErrorInfo?) = onFailure("Short-drama category content failed: ${error?.code ?: -1} ${error?.msg.orEmpty()}")
@@ -326,7 +363,14 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         onFailure: (String) -> Unit,
     ) {
         if (!initialized && !PSSDK.hasInitialized()) { onFailure("Short-drama SDK is not initialized"); return }
-        PSSDK.searchDrama(keyword.trim(), false, page.coerceAtLeast(FIRST_PAGE), pageSize, object : PSSDK.FeedListResultListener {
+        val searchParams = PSSDK.SearchRequestParameters().apply {
+            setKeyword(keyword.trim())
+            setFuzzy(true)
+            setPageIndex(page.coerceAtLeast(FIRST_PAGE))
+            setPageCount(pageSize)
+            setVideoOrientation(ShortPlay.VIDEO_ORIENTATION_PORTRAIT)
+        }
+        PSSDK.searchDrama(searchParams, object : PSSDK.FeedListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay>?) =
                 onSuccess(PagedCards(result?.dataList.orEmpty().map(::toCard), result?.hasMore == true))
             override fun onFail(error: PSSDK.ErrorInfo?) = onFailure("Short-drama search failed: ${error?.code ?: -1} ${error?.msg.orEmpty()}")
@@ -342,16 +386,43 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
     /** Verifies playback availability before opening a provider-owned player. */
     fun checkPlaybackService(onResult: (PlaybackServiceStatus) -> Unit) {
         if (!initialized && !PSSDK.hasInitialized()) {
-            onResult(PlaybackServiceStatus(false, false, "PSSDK is not initialized"))
+            onResult(
+                PlaybackServiceStatus(
+                    checked = false,
+                    supported = false,
+                    availability = PlaybackAvailability.UNCHECKED,
+                    reason = "PSSDK is not initialized",
+                ),
+            )
             return
         }
         PSSDK.checkPlayStatus(object : PSSDK.ServiceCheckResultListener {
             override fun onCheckResult(result: PSSDK.ServiceAvailableResult?) {
                 val status = when (result) {
-                    PSSDK.ServiceAvailableResult.SUPPORT -> PlaybackServiceStatus(true, true, "SUPPORT")
-                    PSSDK.ServiceAvailableResult.NOT_SUPPORT -> PlaybackServiceStatus(true, false, "NOT_SUPPORT")
-                    PSSDK.ServiceAvailableResult.NETWORK_ERROR -> PlaybackServiceStatus(true, false, "NETWORK_ERROR")
-                    null -> PlaybackServiceStatus(true, false, "UNKNOWN")
+                    PSSDK.ServiceAvailableResult.SUPPORT -> PlaybackServiceStatus(
+                        checked = true,
+                        supported = true,
+                        availability = PlaybackAvailability.SUPPORTED,
+                        reason = "SUPPORT",
+                    )
+                    PSSDK.ServiceAvailableResult.NOT_SUPPORT -> PlaybackServiceStatus(
+                        checked = true,
+                        supported = false,
+                        availability = PlaybackAvailability.REGION_NOT_SUPPORTED,
+                        reason = "NOT_SUPPORT",
+                    )
+                    PSSDK.ServiceAvailableResult.NETWORK_ERROR -> PlaybackServiceStatus(
+                        checked = true,
+                        supported = false,
+                        availability = PlaybackAvailability.NETWORK_ERROR,
+                        reason = "NETWORK_ERROR",
+                    )
+                    null -> PlaybackServiceStatus(
+                        checked = true,
+                        supported = false,
+                        availability = PlaybackAvailability.NETWORK_ERROR,
+                        reason = "UNKNOWN",
+                    )
                 }
                 playbackServiceStatus = status
                 onResult(status)
@@ -374,7 +445,7 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         onPlaybackProgress: (episodeIndex: Int, progress: Int, duration: Int) -> Unit,
         onOverScroll: (direction: Int) -> Unit,
         onVideoTap: () -> Unit,
-        onPlaybackFailure: (String) -> Boolean,
+        onPlaybackFailure: (PlaybackFailure) -> Boolean,
         onImmersiveChanged: (Boolean) -> Unit,
         onVideoInfoFetched: (episodeIndex: Int, summary: String) -> Unit,
     ): ShortPlayFragment {
@@ -409,8 +480,26 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
                 override fun onOverScroll(direction: Int) = onOverScroll(direction)
                 override fun onProgressChange(shortPlay: ShortPlay?, episodeIndex: Int, progress: Int, duration: Int) =
                     onPlaybackProgress(PssdkEpisodeIndexMapper.callbackEpisodeNumberToLocalPosition(episodeIndex), progress, duration)
-                override fun onPlayFailed(error: PSSDK.ErrorInfo?): Boolean =
-                    onPlaybackFailure("${error?.code ?: -1} ${error?.msg.orEmpty()}")
+                override fun onPlayFailed(error: PSSDK.ErrorInfo?): Boolean {
+                    val code = error?.code ?: -1
+                    val msg = error?.msg.orEmpty()
+                    val regionUnsupported = isRegionUnsupportedError(code, msg)
+                    if (regionUnsupported) {
+                        playbackServiceStatus = PlaybackServiceStatus(
+                            checked = true,
+                            supported = false,
+                            availability = PlaybackAvailability.REGION_NOT_SUPPORTED,
+                            reason = "NOT_SUPPORT",
+                        )
+                    }
+                    return onPlaybackFailure(
+                        PlaybackFailure(
+                            code = code,
+                            message = "$code $msg".trim(),
+                            isRegionUnsupported = regionUnsupported,
+                        ),
+                    )
+                }
                 override fun onShortPlayPlayed(shortPlay: ShortPlay?, episodeIndex: Int, episode: com.bytedance.sdk.shortplay.api.EpisodeData?) {
                     onEpisodeStarted(PssdkEpisodeIndexMapper.callbackEpisodeNumberToLocalPosition(episodeIndex), episode)
                 }
@@ -456,16 +545,11 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
     /** 用户切换应用语言后，外部目录刷新前调用；不改变本地视频内容的标题或字幕。 */
     fun setContentLanguageForUi(uiLanguage: String) {
         if (BuildConfig.SHORT_DRAMA_SDK_ENABLED && (initialized || PSSDK.hasInitialized())) {
-            PSSDK.setContentLanguage(contentLanguageFor(uiLanguage))
+            PSSDK.setContentLanguages(contentLanguagesFor(uiLanguage))
         }
     }
 
-    private fun contentLanguageFor(uiLanguage: String): String = when (uiLanguage) {
-        "pt-BR" -> "pt"
-        "zh-TW" -> "zh_hant"
-        "zh-CN" -> "zh_hans"
-        else -> uiLanguage.substringBefore('-')
-    }
+    private fun primaryContentLanguage(): String = contentLanguagesFor(AppLanguage.tag(appContext)).first()
 
     private fun normalizeAssetPath(rawPath: String): String = rawPath.trim()
         .removePrefix("assets:///")
@@ -490,8 +574,29 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         private const val DISCOVERY_TIMEOUT_MS = 15_000L
         private const val PSSDK_REQUEST_TIMEOUT_MS = 15_000L
         private const val SDK_INITIALIZATION_TIMEOUT_MS = 18_000L
+        private const val ERROR_CODE_REGION_NOT_AVAILABLE = 10011
         private const val PREFERENCES = "joyedrama.short_drama_sdk"
         private const val INSTALLATION_ID_KEY = "installation_id"
+
+        /**
+         * Maps UI language tags to Dramaverse-supported content languages.
+         * Official doc: unsupported languages (such as French) return empty feeds unless a fallback
+         * is supplied, and Indonesian prefers "in" over "id".
+         */
+        internal fun contentLanguagesFor(uiLanguage: String): List<String> = when (uiLanguage.trim()) {
+            "pt-BR", "pt" -> listOf("pt")
+            "es" -> listOf("es")
+            "id", "in" -> listOf("in")
+            "zh-TW", "zh-Hant" -> listOf("zh_hant")
+            "zh-CN", "zh-Hans", "zh" -> listOf("zh_hans")
+            "vi", "th", "ja", "ko", "ar", "en" -> listOf(uiLanguage.trim())
+            else -> listOf("en")
+        }
+
+        internal fun isRegionUnsupportedError(code: Int, message: String?): Boolean =
+            code == PSSDK.ErrorInfo.ERROR_CODE_CURRENT_COUNTRY_NOT_SUPPORT ||
+                code == ERROR_CODE_REGION_NOT_AVAILABLE ||
+                message.orEmpty().contains("not available in your region", ignoreCase = true)
 
         @Volatile
         private var instance: ShortDramaSdkManager? = null

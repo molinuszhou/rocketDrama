@@ -224,6 +224,15 @@ class DramaAppActivity : FragmentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             resumeSdkPlaybackWhenForeground = false
         }
+        val currentService = shortDramaSdk.playbackService()
+        if (currentService.checked && !currentService.supported && !playerShown && !sdkPlayerShown && catalogItems.isNotEmpty()) {
+            shortDramaSdk.checkPlaybackService { refreshed -> runOnUiThread {
+                if (!isFinishing && !isDestroyed && !playerShown && !sdkPlayerShown && refreshed.supported) {
+                    discoverPreviewPresented = false
+                    renderActiveTab()
+                }
+            } }
+        }
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {

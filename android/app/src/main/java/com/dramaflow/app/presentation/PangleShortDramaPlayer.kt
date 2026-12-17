@@ -39,6 +39,14 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
     playbackServiceVerified: Boolean = false,
 ) {
     if (!playbackServiceVerified) {
+        if (shortDramaSdk.playbackService().isRegionUnsupported) {
+            if (previewOnly) {
+                if (!playerShown) renderActiveTab()
+            } else {
+                showRegionDramaPreviewDialog(catalogDrama)
+            }
+            return
+        }
         shortDramaSdk.checkPlaybackService { status -> runOnUiThread {
             if (status.supported) {
                 showSdkDramaPlayer(
@@ -51,22 +59,31 @@ internal fun DramaAppActivity.showSdkDramaPlayer(
                 )
             } else if (!isFinishing && !isDestroyed) {
                 logStatus("PSSDK 播放服务不可用：${status.reason}")
-                showBrandedChoiceDialog(
-                    title = t("sdk_playback_unavailable_title"),
-                    message = t("sdk_playback_unavailable_message", status.reason),
-                    primaryLabel = t("retry"),
-                    onPrimary = {
-                        showSdkDramaPlayer(
-                            catalogDrama = catalogDrama,
-                            card = card,
-                            startIndex = startIndex,
-                            resumePositionSeconds = resumePositionSeconds,
-                            previewOnly = previewOnly,
-                        )
-                    },
-                    secondaryLabel = t("back"),
-                    onSecondary = ::showCatalog,
-                )
+                if (status.isRegionUnsupported) {
+                    if (previewOnly) {
+                        renderActiveTab()
+                    } else {
+                        if (!playerShown) renderActiveTab()
+                        showRegionDramaPreviewDialog(catalogDrama)
+                    }
+                } else {
+                    showBrandedChoiceDialog(
+                        title = t("sdk_playback_unavailable_title"),
+                        message = t("sdk_playback_unavailable_message"),
+                        primaryLabel = t("retry"),
+                        onPrimary = {
+                            showSdkDramaPlayer(
+                                catalogDrama = catalogDrama,
+                                card = card,
+                                startIndex = startIndex,
+                                resumePositionSeconds = resumePositionSeconds,
+                                previewOnly = previewOnly,
+                            )
+                        },
+                        secondaryLabel = t("back"),
+                        onSecondary = ::showCatalog,
+                    )
+                }
             }
         } }
         return
@@ -604,22 +621,38 @@ internal fun DramaAppActivity.dismissSdkDramaPlayerIfShown() {
     sdkPlayerContainerId = View.NO_ID
 }
 
-private fun DramaAppActivity.onSdkPlaybackFailure(message: String): Boolean {
+private fun DramaAppActivity.onSdkPlaybackFailure(failure: ShortDramaSdkManager.PlaybackFailure): Boolean {
     sdkPlaybackActive = false
     playerIsPaused = true
-    logStatus("PSSDK playback failed: $message")
+    logStatus("PSSDK playback failed: code=${failure.code} msg=${failure.message}")
     runOnUiThread {
         if (!sdkPlayerShown || isFinishing || isDestroyed) return@runOnUiThread
+        if (failure.isRegionUnsupported) {
+            val wasPreviewOnly = sdkDiscoverPreviewActive
+            val failedDrama = selectedDrama
+            showCatalog()
+            if (!wasPreviewOnly && failedDrama != null) {
+                showRegionDramaPreviewDialog(failedDrama)
+            }
+            return@runOnUiThread
+        }
         showBrandedChoiceDialog(
             title = t("sdk_playback_unavailable_title"),
-            message = t("sdk_playback_unavailable_message", message),
+            message = t("sdk_playback_unavailable_message"),
             primaryLabel = t("retry"),
             onPrimary = {
                 shortDramaSdk.checkPlaybackService { status -> runOnUiThread {
-                    if (status.supported) currentSdkPlayerFragment()?.startPlayIndex(
-                        PssdkEpisodeIndexMapper.localPositionToStartPlayIndex(currentEpisodeIndex),
-                    )
-                    else logStatus("PSSDK 重试前服务检查未通过：${status.reason}")
+                    when {
+                        status.supported -> currentSdkPlayerFragment()?.startPlayIndex(
+                            PssdkEpisodeIndexMapper.localPositionToStartPlayIndex(currentEpisodeIndex),
+                        )
+                        status.isRegionUnsupported -> {
+                            val failedDrama = selectedDrama
+                            showCatalog()
+                            if (failedDrama != null) showRegionDramaPreviewDialog(failedDrama)
+                        }
+                        else -> logStatus("PSSDK 重试前服务检查未通过：${status.reason}")
+                    }
                 } }
             },
             secondaryLabel = t("back"),
