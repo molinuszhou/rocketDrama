@@ -14,6 +14,7 @@ import com.dramaflow.app.ads.AdRevenueAuditValues
 import com.dramaflow.app.analytics.ReportingProvider.APPSFLYER
 import com.dramaflow.app.rewards.RewardsApiClient
 import com.secmtp.sdk.core.api.ATAdInfo
+import java.util.Locale
 
 /**
  * 标准归因与广告收入上报通道（AppsFlyer 官方标准上报，无自定义 AF 事件，不含 Firebase）。
@@ -190,20 +191,31 @@ class EngagementAnalytics private constructor(private val appContext: Context) {
         return AdPayload(
             logicalPlacement = logicalPlacement,
             adUnitId = adUnitId,
-            adType = adInfo.topOnAdFormat.orEmpty().ifBlank { adInfo.format.orEmpty().ifBlank { logicalPlacement } },
+            adType = adInfo.format.orEmpty().trim().ifBlank { logicalPlacement },
             adNetwork = identity.networkName,
             adSourceId = identity.sourceId,
-            country = adInfo.country.orEmpty().trim(),
+            country = adInfo.country.orEmpty().trim().uppercase(Locale.ROOT),
             ecpm = adInfo.ecpm,
             publisherRevenue = adInfo.publisherRevenue,
-            currency = adInfo.currency.orEmpty().trim().ifBlank { USD },
+            currency = adInfo.currency.orEmpty().trim().uppercase(Locale.ROOT).ifBlank { USD },
         )
     }
 
-    /** Official AppsFlyer SDK 6.15+ standard impression-level ad revenue pipeline. */
+    /** Official AppsFlyer SDK 6.15+ / v7 standard impression-level ad revenue pipeline. */
     private fun logAppsFlyerAdRevenue(payload: AdPayload, revenue: Double, revenueAudit: AdRevenueAuditValues) {
         if (BuildConfig.APPSFLYER_DEV_KEY.isBlank()) {
             reportingAudit.recordProvider(APPSFLYER, "ad_revenue", ReportingStatus.SKIPPED_NOT_CONFIGURED, payload.logicalPlacement, payload.adUnitId, revenue = revenueAudit, detail = "dev_key_blank")
+            return
+        }
+        val adRevenueData = AFAdRevenueData(
+            payload.adNetwork,
+            MediationNetwork.TOPON,
+            payload.currency,
+            revenue,
+        )
+        if (!adRevenueData.areAllFieldsValid()) {
+            reportingAudit.recordProvider(APPSFLYER, "ad_revenue", ReportingStatus.SKIPPED_NOT_CONFIGURED, payload.logicalPlacement, payload.adUnitId, revenue = revenueAudit, detail = "invalid_af_ad_revenue_data")
+            Log.w(TAG, "Skip AppsFlyer logAdRevenue: invalid AFAdRevenueData=$adRevenueData")
             return
         }
         val additionalParameters = standardAdRevenueParams(
@@ -214,13 +226,10 @@ class EngagementAnalytics private constructor(private val appContext: Context) {
         )
         reportingAudit.recordProvider(APPSFLYER, "ad_revenue", ReportingStatus.QUEUED, payload.logicalPlacement, payload.adUnitId, revenue = revenueAudit, detail = "sdk_log_ad_revenue")
         runCatching {
-            appsFlyer.logAdRevenue(
-                AFAdRevenueData(payload.adNetwork, MediationNetwork.TOPON, payload.currency, revenue),
-                additionalParameters,
-            )
+            appsFlyer.logAdRevenue(adRevenueData, additionalParameters)
         }.onSuccess {
             reportingAudit.recordProvider(APPSFLYER, "ad_revenue", ReportingStatus.SUCCESS, payload.logicalPlacement, payload.adUnitId, revenue = revenueAudit, detail = "sdk_accepted_log_ad_revenue")
-            debug("AppsFlyer standard logAdRevenue: network=${payload.adNetwork}, currency=${payload.currency}, revenue=$revenue, params=$additionalParameters")
+            debug("AppsFlyer standard logAdRevenue: data=$adRevenueData, params=$additionalParameters")
         }.onFailure { error ->
             reportingAudit.recordProvider(APPSFLYER, "ad_revenue", ReportingStatus.FAILED, payload.logicalPlacement, payload.adUnitId, revenue = revenueAudit, detail = error.message.orEmpty())
             Log.w(TAG, "AppsFlyer ad-revenue submission failed", error)
@@ -277,10 +286,11 @@ class EngagementAnalytics private constructor(private val appContext: Context) {
             placement: String,
             country: String,
         ): HashMap<String, Any> = hashMapOf<String, Any>().apply {
-            if (adUnitId.isNotBlank()) put(AdRevenueScheme.AD_UNIT, adUnitId)
-            if (adType.isNotBlank()) put(AdRevenueScheme.AD_TYPE, adType)
-            if (placement.isNotBlank()) put(AdRevenueScheme.PLACEMENT, placement)
-            if (country.isNotBlank()) put(AdRevenueScheme.COUNTRY, country)
+            val normalizedCountry = country.trim().uppercase(Locale.ROOT)
+            if (normalizedCountry.isNotBlank()) put(AdRevenueScheme.COUNTRY, normalizedCountry)
+            if (adUnitId.isNotBlank()) put(AdRevenueScheme.AD_UNIT, adUnitId.trim())
+            if (adType.isNotBlank()) put(AdRevenueScheme.AD_TYPE, adType.trim())
+            if (placement.isNotBlank()) put(AdRevenueScheme.PLACEMENT, placement.trim())
         }
     }
 }
