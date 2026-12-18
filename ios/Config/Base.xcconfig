@@ -1,0 +1,30 @@
+// Base shared build configuration for NovelDrama pure short-drama iOS white-label.
+
+PRODUCT_NAME = NovelDrama
+PRODUCT_BUNDLE_IDENTIFIER = com.rocketfire.novdrama
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1
+IPHONEOS_DEPLOYMENT_TARGET = 16.0
+SWIFT_VERSION = 5.9
+TARGETED_DEVICE_FAMILY = 1
+INFOPLIST_FILE = NovelDrama/Info.plist
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+CODE_SIGN_STYLE = Automatic
+ENABLE_BITCODE = NO
+SUPPORTS_MACCATALYST = NO
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+
+// Legal & support endpoints (Joyelle Asia Limited)
+NOVELDRAMA_PRIVACY_URL = https:/$()/www.joyelleasia.com/noveldrama/privacy-policy.html
+NOVELDRAMA_TERMS_URL = https:/$()/www.joyelleasia.com/noveldrama/terms-of-use.html
+NOVELDRAMA_SUPPORT_EMAIL = contact@joyelleasia.com
+
+// Dramaverse iOS SDK credentials (override in LocalSecrets.xcconfig, ignored by git)
+SHORT_DRAMA_APP_ID =
+SHORT_DRAMA_VOD_APP_ID =
+SHORT_DRAMA_LICENSE_ASSET =
+SHORT_DRAMA_SECURITY_KEY =
+
+// Optional local overrides (team ID, live SDK credentials, or custom bundle ID)
+#include? "LocalSecrets.xcconfig"

@@ -42,3 +42,18 @@ Thumbs.db
 
 # Kotlin incremental compiler state
 **/.kotlin/
+
+# iOS / Xcode / CocoaPods
+ios/Pods/
+ios/NovelDrama.xcworkspace/xcuserdata/
+ios/NovelDrama.xcodeproj/xcuserdata/
+ios/NovelDrama.xcodeproj/project.xcworkspace/xcuserdata/
+ios/Config/LocalSecrets.xcconfig
+ios/DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.mobileprovision
+*.p12
+*.cer
+

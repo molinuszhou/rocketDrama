@@ -1,0 +1,60 @@
+name: NovelDrama
+options:
+  bundleIdPrefix: com.rocketfire
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+targets:
+  NovelDrama:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: NovelDrama
+        excludes:
+          - "Info.plist"
+          - "PrivacyInfo.xcprivacy"
+          - "Resources/Assets.xcassets"
+    resources:
+      - path: NovelDrama/Resources/Assets.xcassets
+      - path: NovelDrama/PrivacyInfo.xcprivacy
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    settings:
+      base:
+        INFOPLIST_FILE: NovelDrama/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_EMIT_LOC_STRINGS: NO
+  NovelDramaTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: NovelDramaTests
+    dependencies:
+      - target: NovelDrama
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.9"
+schemes:
+  NovelDrama:
+    build:
+      targets:
+        NovelDrama: all
+        NovelDramaTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - NovelDramaTests
+    profile:
+      config: Release
+    archive:
+      config: Release
