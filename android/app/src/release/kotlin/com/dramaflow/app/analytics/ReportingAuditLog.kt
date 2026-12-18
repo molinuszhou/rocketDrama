@@ -38,7 +38,6 @@ class ReportingAuditLog private constructor(context: Context) {
 
 internal enum class ReportingProvider(val wireName: String) {
     APPSFLYER("AppsFlyer"),
-    FIREBASE("Firebase"),
     REWARDS_OPERATIONS("Rewards Operations"),
 }
 

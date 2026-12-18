@@ -730,7 +730,6 @@ class TopOnAdsManager(
                 latestInfo = entity
                 Log.i(TAG, "Rewarded completed: ${entity.adNetworkType}/${entity.adsourceId}")
                 auditAdInfo("REWARD_COMPLETED", logicalPlacement, settings.rewardedPlacementId, "rewarded", entity, "COMPLETED")
-                analytics.reportRewardedCompleted(logicalPlacement, settings.rewardedPlacementId, latestInfo)
                 // A creative can immediately send the user to Google Play and skip its normal
                 // close callback. This is the authoritative TopOn completion signal, so notify
                 // the app to persist and begin the idempotent server settlement now.

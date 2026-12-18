@@ -171,9 +171,9 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
             deliverFailure(Initialization.Failed("短剧 SDK 初始化超时，请稍后重试"))
         }
         mainHandler.postDelayed(initializationTimeout, SDK_INITIALIZATION_TIMEOUT_MS)
-        // SDK 内容语言与界面语言独立：UI 使用六语词典；SDK 请求使用内容方支持的标准语言码。
+        // SDK 内容语言与界面语言独立：UI 使用七语词典；SDK 请求使用内容方支持的标准语言码（未支持语种兜底英语）。
         runCatching {
-            PSSDK.setContentLanguage(contentLanguageFor(AppLanguage.tag(appContext)))
+            PSSDK.setContentLanguages(contentLanguagesFor(AppLanguage.tag(appContext)))
             PSSDK.init(appContext, config, object : PSSDK.PSSDKInitListener {
                 override fun onInitFinished(success: Boolean, error: PSSDK.ErrorInfo?) {
                     initialized = success
@@ -256,7 +256,13 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         }
         mainHandler.postDelayed(discoveryTimeout, DISCOVERY_TIMEOUT_MS)
 
-        PSSDK.requestFeedList(page.coerceAtLeast(FIRST_PAGE), pageSize, object : PSSDK.FeedListResultListener {
+        val normalizedPage = page.coerceAtLeast(FIRST_PAGE)
+        val feedParams = PSSDK.QueryRequestParameters().apply {
+            index = normalizedPage
+            count = pageSize
+            videoOrientation = ShortPlay.VIDEO_ORIENTATION_PORTRAIT
+        }
+        PSSDK.requestFeedList(feedParams, object : PSSDK.FeedListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay>?) {
                 popular = result?.dataList.orEmpty().map(::toCard)
                 popularHasMore = result?.hasMore == true
@@ -269,7 +275,12 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
             }
         })
 
-        PSSDK.requestNewDrama(page.coerceAtLeast(FIRST_PAGE), pageSize, object : PSSDK.FeedListResultListener {
+        val latestParams = PSSDK.LatestDramaRequestParameters().apply {
+            index = normalizedPage
+            count = pageSize
+            videoOrientation = ShortPlay.VIDEO_ORIENTATION_PORTRAIT
+        }
+        PSSDK.requestNewDrama(latestParams, object : PSSDK.FeedListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay>?) {
                 latest = result?.dataList.orEmpty().map(::toCard)
                 latestHasMore = result?.hasMore == true
@@ -283,7 +294,7 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         })
 
         // Categories are stable across feed pages; only request them with the first page.
-        if (page == FIRST_PAGE) PSSDK.requestCategoryList("", object : PSSDK.CategoryListResultListener {
+        if (page == FIRST_PAGE) PSSDK.requestCategoryList(primaryContentLanguage(), object : PSSDK.CategoryListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay.ShortPlayCategory>?) {
                 categories = result?.dataList.orEmpty().map { category ->
                     Category(category.id, category.name.orEmpty(), category.count)
@@ -299,7 +310,7 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
     /** Reads provider category metadata separately; feed delivery intentionally never waits on this optional call. */
     fun loadCategories(onSuccess: (List<Category>) -> Unit, onFailure: (String) -> Unit) {
         if (!initialized && !PSSDK.hasInitialized()) { onFailure("Short-drama SDK is not initialized"); return }
-        PSSDK.requestCategoryList("", object : PSSDK.CategoryListResultListener {
+        PSSDK.requestCategoryList(primaryContentLanguage(), object : PSSDK.CategoryListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay.ShortPlayCategory>?) =
                 onSuccess(result?.dataList.orEmpty().map { Category(it.id, it.name.orEmpty(), it.count) }.filter { it.name.isNotBlank() })
             override fun onFail(error: PSSDK.ErrorInfo?) = onFailure("Short-drama category list failed: ${error?.code ?: -1} ${error?.msg.orEmpty()}")
@@ -315,7 +326,13 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         onFailure: (String) -> Unit,
     ) {
         if (!initialized && !PSSDK.hasInitialized()) { onFailure("Short-drama SDK is not initialized"); return }
-        PSSDK.requestFeedListByCategoryIds(listOf(categoryId), emptyList(), page.coerceAtLeast(FIRST_PAGE), pageSize, object : PSSDK.FeedListResultListener {
+        val categoryParams = PSSDK.QueryRequestParameters().apply {
+            setCategoryIds(listOf(categoryId))
+            index = page.coerceAtLeast(FIRST_PAGE)
+            count = pageSize
+            videoOrientation = ShortPlay.VIDEO_ORIENTATION_PORTRAIT
+        }
+        PSSDK.requestFeedListByCategoryIds(categoryParams, object : PSSDK.FeedListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay>?) =
                 onSuccess(PagedCards(result?.dataList.orEmpty().map(::toCard), result?.hasMore == true))
             override fun onFail(error: PSSDK.ErrorInfo?) = onFailure("Short-drama category content failed: ${error?.code ?: -1} ${error?.msg.orEmpty()}")
@@ -335,7 +352,14 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         onFailure: (String) -> Unit,
     ) {
         if (!initialized && !PSSDK.hasInitialized()) { onFailure("Short-drama SDK is not initialized"); return }
-        PSSDK.searchDrama(keyword.trim(), false, page.coerceAtLeast(FIRST_PAGE), pageSize, object : PSSDK.FeedListResultListener {
+        val searchParams = PSSDK.SearchRequestParameters().apply {
+            setKeyword(keyword.trim())
+            setFuzzy(true)
+            setPageIndex(page.coerceAtLeast(FIRST_PAGE))
+            setPageCount(pageSize)
+            setVideoOrientation(ShortPlay.VIDEO_ORIENTATION_PORTRAIT)
+        }
+        PSSDK.searchDrama(searchParams, object : PSSDK.FeedListResultListener {
             override fun onSuccess(result: PSSDK.FeedListLoadResult<ShortPlay>?) =
                 onSuccess(PagedCards(result?.dataList.orEmpty().map(::toCard), result?.hasMore == true))
             override fun onFail(error: PSSDK.ErrorInfo?) = onFailure("Short-drama search failed: ${error?.code ?: -1} ${error?.msg.orEmpty()}")
@@ -465,16 +489,11 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
     /** 用户切换应用语言后，外部目录刷新前调用；不改变本地视频内容的标题或字幕。 */
     fun setContentLanguageForUi(uiLanguage: String) {
         if (BuildConfig.SHORT_DRAMA_SDK_ENABLED && (initialized || PSSDK.hasInitialized())) {
-            PSSDK.setContentLanguage(contentLanguageFor(uiLanguage))
+            PSSDK.setContentLanguages(contentLanguagesFor(uiLanguage))
         }
     }
 
-    private fun contentLanguageFor(uiLanguage: String): String = when (uiLanguage) {
-        "pt-BR" -> "pt"
-        "zh-TW" -> "zh_hant"
-        "zh-CN" -> "zh_hans"
-        else -> uiLanguage.substringBefore('-')
-    }
+    private fun primaryContentLanguage(): String = contentLanguagesFor(AppLanguage.tag(appContext)).first()
 
     private fun normalizeAssetPath(rawPath: String): String = rawPath.trim()
         .removePrefix("assets:///")
@@ -501,6 +520,16 @@ class ShortDramaSdkManager private constructor(private val appContext: Context) 
         private const val SDK_INITIALIZATION_TIMEOUT_MS = 18_000L
         private const val PREFERENCES = "joyedrama.short_drama_sdk"
         private const val INSTALLATION_ID_KEY = "installation_id"
+
+        internal fun contentLanguagesFor(uiLanguage: String): List<String> = when (uiLanguage.trim()) {
+            "pt-BR", "pt" -> listOf("pt")
+            "es" -> listOf("es")
+            "id", "in" -> listOf("in")
+            "zh-TW", "zh-Hant" -> listOf("zh_hant")
+            "zh-CN", "zh-Hans", "zh" -> listOf("zh_hans")
+            "vi", "th", "ja", "ko", "ar", "en" -> listOf(uiLanguage.trim())
+            else -> listOf("en")
+        }
 
         @Volatile
         private var instance: ShortDramaSdkManager? = null
